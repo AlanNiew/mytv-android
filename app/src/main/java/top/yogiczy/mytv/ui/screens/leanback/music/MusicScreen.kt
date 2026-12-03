@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.foundation.lazy.list.TvLazyColumn
 import androidx.tv.foundation.lazy.list.TvLazyRow
@@ -656,132 +658,147 @@ private fun MusicPlayerPage(
             return@Box
         }
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 上半部：封面 + 歌曲信息 + 滚动歌词
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
-                    48.dp,
-                    Alignment.CenterHorizontally,
-                ),
-            ) {
-                MusicAsyncImage(
-                    url = track.coverUrl,
-                    contentDescription = track.name,
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // 手机横屏高度有限：按可用高度收缩封面与歌词窗口，避免溢出到下方
+            // 进度条/提示行造成重叠；TV 大屏仍保持原来的 380dp 封面和 48dp 行高。
+            val bottomHeight = minOf(112.dp, maxHeight * 0.28f)
+            val upperHeight = maxHeight - bottomHeight
+            val coverSize = minOf(380.dp, (upperHeight - 8.dp).coerceAtLeast(80.dp))
+            val infoWidth = minOf(520.dp, (maxWidth - coverSize - 96.dp).coerceAtLeast(160.dp))
+            val lyricLineHeight = minOf(48.dp, ((upperHeight - 104.dp) / 5).coerceAtLeast(28.dp))
+            val compact = upperHeight < 320.dp
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                // 上半部：封面 + 歌曲信息 + 滚动歌词
+                Row(
                     modifier = Modifier
-                        .width(380.dp)
-                        .aspectRatio(1f),
-                )
-
-                Column(modifier = Modifier.width(520.dp)) {
-                    Text(
-                        text = track.name,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    Text(
-                        text = buildString {
-                            append(track.artist)
-                            if (track.album.isNotBlank()) {
-                                append(" · ")
-                                append(track.album)
-                            }
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // 歌词只做展示，不获取焦点——上下键仍用于切歌
-                    MusicLyricsView(
-                        lyrics = playerState.lyrics,
-                        currentIndex = playerState.lyricIndex,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    if (playerState.error != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = playerState.error ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-
-            // 底部：播放进度条 + 遥控器操作提示
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
+                        .height(upperHeight)
+                        .fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Icon(
-                        imageVector = if (playerState.isPlaying) Icons.Default.Pause
-                        else Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(40.dp),
-                    )
-
-                    LinearProgressIndicator(
-                        progress = {
-                            if (playerState.duration > 0) {
-                                (playerState.position.toFloat() / playerState.duration)
-                                    .coerceIn(0f, 1f)
-                            } else 0f
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    Text(
-                        text = "${formatMillis(playerState.position)} / ${formatMillis(playerState.duration)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(
-                        24.dp,
+                        48.dp,
                         Alignment.CenterHorizontally,
                     ),
                 ) {
-                    Text(
-                        text = stringResource(R.string.music_controls_ok),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    MusicAsyncImage(
+                        url = track.coverUrl,
+                        contentDescription = track.name,
+                        modifier = Modifier.size(coverSize),
                     )
-                    Text(
-                        text = stringResource(R.string.music_controls_prev_next),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.music_controls_seek),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.music_controls_back),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+
+                    Column(modifier = Modifier.width(infoWidth)) {
+                        Text(
+                            text = track.name,
+                            style = if (compact) {
+                                MaterialTheme.typography.titleLarge
+                            } else {
+                                MaterialTheme.typography.headlineMedium
+                            },
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        Text(
+                            text = buildString {
+                                append(track.artist)
+                                if (track.album.isNotBlank()) {
+                                    append(" · ")
+                                    append(track.album)
+                                }
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        Spacer(modifier = Modifier.height(if (compact) 12.dp else 24.dp))
+
+                        // 歌词只做展示，不获取焦点——上下键仍用于切歌
+                        MusicLyricsView(
+                            lyrics = playerState.lyrics,
+                            currentIndex = playerState.lyricIndex,
+                            lineHeight = lyricLineHeight,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+
+                        if (playerState.error != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = playerState.error ?: "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                }
+
+                // 底部：播放进度条 + 遥控器操作提示（固定高度，不参与上层缩放）
+                Column(
+                    modifier = Modifier
+                        .height(bottomHeight)
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (playerState.isPlaying) Icons.Default.Pause
+                            else Icons.Default.PlayArrow,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(40.dp),
+                        )
+
+                        LinearProgressIndicator(
+                            progress = {
+                                if (playerState.duration > 0) {
+                                    (playerState.position.toFloat() / playerState.duration)
+                                        .coerceIn(0f, 1f)
+                                } else 0f
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        Text(
+                            text = "${formatMillis(playerState.position)} / ${formatMillis(playerState.duration)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            24.dp,
+                            Alignment.CenterHorizontally,
+                        ),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.music_controls_ok),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(R.string.music_controls_prev_next),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(R.string.music_controls_seek),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(R.string.music_controls_back),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -796,9 +813,9 @@ private fun MusicPlayerPage(
 private fun MusicLyricsView(
     lyrics: List<LyricLine>,
     currentIndex: Int,
+    lineHeight: Dp = 48.dp,
     modifier: Modifier = Modifier,
 ) {
-    val lineHeight = 48.dp
     val visibleCount = 5
     val center = visibleCount / 2
 
@@ -839,10 +856,11 @@ private fun MusicLyricsView(
                 val isCurrent = distance == 0
                 Text(
                     text = line.text,
-                    style = if (isCurrent) {
-                        MaterialTheme.typography.titleLarge
-                    } else {
-                        MaterialTheme.typography.bodyLarge
+                    style = when {
+                        isCurrent && lineHeight < 40.dp -> MaterialTheme.typography.titleMedium
+                        isCurrent -> MaterialTheme.typography.titleLarge
+                        lineHeight < 40.dp -> MaterialTheme.typography.bodyMedium
+                        else -> MaterialTheme.typography.bodyLarge
                     },
                     fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                     color = if (isCurrent) {
