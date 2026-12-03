@@ -109,7 +109,7 @@ fun LeanbackMusicScreen(
         tracksError = null
         coroutineScope.launch {
             try {
-                val detail = repository.getPlaylistDetail(SP.musicApiUrl, playlist.id)
+                val detail = repository.getPlaylistTracks(SP.musicApiUrl, playlist.id)
                 tracks = detail.tracks
             } catch (ex: Exception) {
                 tracksError = ex.message

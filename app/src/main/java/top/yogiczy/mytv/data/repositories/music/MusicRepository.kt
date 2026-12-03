@@ -90,6 +90,28 @@ class MusicRepository {
     }
 
     /**
+     * 获取歌单全部歌曲：先取第一页获知页数，再并发拉取其余页并合并。
+     * 上游单页最多返回 [PAGE_SIZE] 首（即使 pageSize 传更大也会被截断），
+     * 因此大歌单需要翻页；为防失控最多合并 [MAX_PAGES] 页。
+     */
+    suspend fun getPlaylistTracks(
+        apiUrl: String,
+        playlistId: String,
+    ): MusicPlaylistDetail = coroutineScope {
+        val first = getPlaylistDetail(apiUrl, playlistId, pageNum = 1, pageSize = PAGE_SIZE)
+        val pageCount = first.pageCount.coerceIn(1, MAX_PAGES)
+        if (pageCount <= 1) {
+            return@coroutineScope first
+        }
+        val rest = (2..pageCount).map { page ->
+            async(Dispatchers.IO) {
+                getPlaylistDetail(apiUrl, playlistId, pageNum = page, pageSize = PAGE_SIZE)
+            }
+        }.awaitAll()
+        first.copy(tracks = (listOf(first) + rest).flatMap { it.tracks })
+    }
+
+    /**
      * 搜索歌曲
      */
     suspend fun search(apiUrl: String, keyword: String, limit: Int = 30): List<MusicTrack> {
@@ -157,4 +179,12 @@ class MusicRepository {
 
     @Serializable
     private data class PlayerData(val url: String = "")
+
+    private companion object {
+        /** 上游单页最大返回条数 */
+        const val PAGE_SIZE = 100
+
+        /** 合并翻页的上限（防止超大歌单发起过多请求） */
+        const val MAX_PAGES = 20
+    }
 }
