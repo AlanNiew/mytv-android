@@ -50,6 +50,7 @@
     <string name="music_title">音乐</string>
     <string name="music_playlists_empty">暂无歌单，请在管理后台添加</string>
     <string name="music_tracks_empty">歌单暂无歌曲</string>
+    <string name="music_no_lyrics">暂无歌词</string>
     <string name="music_loading_failed">加载失败，请检查网络连接</string>
     <string name="music_track_count">%1$d首</string>
     <string name="music_now_playing">♪ %1$s</string>

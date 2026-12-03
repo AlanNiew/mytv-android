@@ -1,5 +1,7 @@
 package top.yogiczy.mytv.ui.screens.leanback.music
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -47,6 +51,7 @@ import androidx.tv.foundation.lazy.list.itemsIndexed
 import androidx.tv.foundation.lazy.list.rememberTvLazyListState
 import kotlinx.coroutines.launch
 import top.yogiczy.mytv.R
+import top.yogiczy.mytv.data.entities.LyricLine
 import top.yogiczy.mytv.data.entities.MusicPlaylist
 import top.yogiczy.mytv.data.entities.MusicTrack
 import top.yogiczy.mytv.data.repositories.music.MusicRepository
@@ -487,47 +492,76 @@ private fun MusicPlayerPage(
             return@Box
         }
 
-        Row(
-            modifier = Modifier.align(Alignment.Center),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(48.dp),
-        ) {
-            MusicAsyncImage(
-                url = track.coverUrl,
-                contentDescription = track.name,
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 上半部：封面 + 歌曲信息 + 滚动歌词
+            Row(
                 modifier = Modifier
-                    .width(380.dp)
-                    .aspectRatio(1f),
-            )
-
-            Column(
-                modifier = Modifier.width(520.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .weight(1f)
+                    .fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(
+                    48.dp,
+                    Alignment.CenterHorizontally,
+                ),
             ) {
-                Text(
-                    text = track.name,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                MusicAsyncImage(
+                    url = track.coverUrl,
+                    contentDescription = track.name,
+                    modifier = Modifier
+                        .width(380.dp)
+                        .aspectRatio(1f),
                 )
 
-                Text(
-                    text = buildString {
-                        append(track.artist)
-                        if (track.album.isNotBlank()) {
-                            append(" · ")
-                            append(track.album)
-                        }
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(modifier = Modifier.width(520.dp)) {
+                    Text(
+                        text = track.name,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = buildString {
+                            append(track.artist)
+                            if (track.album.isNotBlank()) {
+                                append(" · ")
+                                append(track.album)
+                            }
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
 
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // 歌词只做展示，不获取焦点——上下键仍用于切歌
+                    MusicLyricsView(
+                        lyrics = playerState.lyrics,
+                        currentIndex = playerState.lyricIndex,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    if (playerState.error != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = playerState.error ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+
+            // 底部：播放进度条 + 遥控器操作提示
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -543,7 +577,8 @@ private fun MusicPlayerPage(
                     LinearProgressIndicator(
                         progress = {
                             if (playerState.duration > 0) {
-                                (playerState.position.toFloat() / playerState.duration).coerceIn(0f, 1f)
+                                (playerState.position.toFloat() / playerState.duration)
+                                    .coerceIn(0f, 1f)
                             } else 0f
                         },
                         modifier = Modifier.weight(1f),
@@ -556,38 +591,107 @@ private fun MusicPlayerPage(
                     )
                 }
 
-                if (playerState.error != null) {
-                    Text(
-                        text = playerState.error ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        24.dp,
+                        Alignment.CenterHorizontally,
+                    ),
+                ) {
                     Text(
                         text = stringResource(R.string.music_controls_ok),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         text = stringResource(R.string.music_controls_prev_next),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         text = stringResource(R.string.music_controls_seek),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         text = stringResource(R.string.music_controls_back),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 滚动歌词：固定显示 5 行窗口，当前行高亮居中，随播放进度平滑滚动。
+ * 不持有焦点，因此不影响遥控器的上/下一首操作。
+ */
+@Composable
+private fun MusicLyricsView(
+    lyrics: List<LyricLine>,
+    currentIndex: Int,
+    modifier: Modifier = Modifier,
+) {
+    val lineHeight = 48.dp
+    val visibleCount = 5
+    val center = visibleCount / 2
+
+    if (lyrics.isEmpty()) {
+        Box(
+            modifier = modifier.height(lineHeight * visibleCount),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = stringResource(R.string.music_no_lyrics),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    val index = currentIndex.coerceAtLeast(0)
+    val start = (index - center).coerceIn(0, (lyrics.size - visibleCount).coerceAtLeast(0))
+    val visible = lyrics.subList(start, (start + visibleCount).coerceAtMost(lyrics.size))
+
+    // 让当前行落在窗口中心：start 之前的行用正偏移下移，结尾则用负偏移上移
+    val targetOffsetDp = (center - (index - start)) * lineHeight.value
+    val offsetAnim = remember { Animatable(0f) }
+    LaunchedEffect(targetOffsetDp) {
+        offsetAnim.animateTo(targetOffsetDp, tween(300))
+    }
+    val offsetY = offsetAnim.value.dp
+
+    Box(
+        modifier = modifier
+            .height(lineHeight * visibleCount)
+            .clipToBounds(),
+    ) {
+        Column(modifier = Modifier.offset(y = offsetY)) {
+            visible.forEachIndexed { i, line ->
+                val distance = (start + i) - index
+                val isCurrent = distance == 0
+                Text(
+                    text = line.text,
+                    style = if (isCurrent) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isCurrent) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = (1f - kotlin.math.abs(distance) * 0.25f).coerceIn(0.25f, 1f),
+                        )
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.height(lineHeight),
+                )
             }
         }
     }

@@ -63,7 +63,7 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
 - `data/repositories` — `iptv/` (+`iptv/parser`: M3U/TVBox/Default), `epg/` (+`epg/fetcher`, pure-Kotlin
   `EpgXmlParser`/`EpgTimeParser`), `git/` (+`git/parser`: Gitee only — update channel is Gitee, GitHub
   proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (GeWhale NetEase API proxy:
-  `GET /search`, `/music`, `/player?id=`, `POST /playlist`; unified `{code,message,data}` envelope),
+  `GET /search`, `/music`, `/lyrics?id=`, `/player?id=`, `POST /playlist`; unified `{code,message,data}` envelope),
   `config/` (`RemoteConfigRepository` + `RemoteConfig`: fetches Gitee-hosted JSON), `FileCacheRepository`.
   `data/utils/Constants.kt` — default source URLs/constants.
 - `ui/screens/leanback/` — `main/`, `panel/`, `classicpanel/`, `quickpanel/`, `settings/`, `video/`,
@@ -91,6 +91,10 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
   via `mytv-config.json`), each id resolved through `POST /playlist`. `music_id` arrives as a JSON
   number, so `MusicTrack.musicId` uses `FlexibleStringSerializer` (string/number tolerant) — do not
   replace it with a plain `String`.
+  Lyrics: `/search` and `/music` return an empty `lyrics` field — `MusicRepository.getLyrics` must
+  call `GET /lyrics?id=` separately; `LrcParser` (pure Kotlin) parses standard `[mm:ss.xx]` LRC.
+  `MusicPlayerState` re-fetches per song and `MusicLyricsView` scrolls a 5-line window with D-Pad
+  focus left on the outer box (up/down still switch tracks).
 - **Dynamic source URLs:** defaults are overridable by a Gitee-hosted JSON file
   (`Constants.REMOTE_CONFIG_URL`, template `mytv-config.json` at repo root). `MyTVApplication.onCreate`
   fetches it in a background `appScope` coroutine and calls `SP.applyRemoteConfig(...)`; failures fall

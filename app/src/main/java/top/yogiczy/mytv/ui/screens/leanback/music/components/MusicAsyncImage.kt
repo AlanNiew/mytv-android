@@ -69,7 +69,8 @@ private fun rememberMusicBitmap(url: String): Bitmap? {
 /** 封面内存缓存 + 网络加载 */
 object MusicCoverCache {
     private const val MAX_BYTES = 8 * 1024 * 1024  // 8MB 内存上限
-    private const val MAX_SIDE = 512               // 封面最大边（px），避免超大图
+    private const val MAX_SIDE = 1024               // 封面最大边（px）；380dp 屏上按 2x 密度需 ~760px
+    private const val CDN_SIZE_PARAM = "param=1000y1000"
 
     private val cache = object : LruCache<String, Bitmap>(MAX_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int =
@@ -82,7 +83,7 @@ object MusicCoverCache {
         cache.get(url)?.let { return it }
 
         try {
-            val request = Request.Builder().url(url).build()
+            val request = Request.Builder().url(coverRequestUrl(url)).build()
             OkHttpClientProvider.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val bytes = response.body?.bytes() ?: return null
@@ -106,4 +107,12 @@ object MusicCoverCache {
             return null
         }
     }
+
+    /**
+     * 让网易云 CDN 直接返回 1000x1000 版本：
+     * 原图高达 3000x3000（~700KB），既浪费流量也会在本地被过度采样而发虚。
+     * 先去掉已有查询串（通常是上游自带的尺寸参数），再统一指定尺寸。
+     */
+    private fun coverRequestUrl(url: String): String =
+        "${url.substringBefore('?')}?$CDN_SIZE_PARAM"
 }

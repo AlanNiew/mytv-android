@@ -120,6 +120,16 @@ class MusicRepository {
     }
 
     /**
+     * 获取歌词（LRC 文本）。
+     * 注意：/search、/music 返回的 lyrics 字段通常为空，必须单独请求 /lyrics。
+     * 拉取失败交由调用方静默降级（没有歌词不影响播放）。
+     */
+    suspend fun getLyrics(apiUrl: String, musicId: String): String {
+        val body = getJson("$apiUrl/lyrics?id=$musicId")
+        return decode<LyricsData>(body).lyrics
+    }
+
+    /**
      * 获取歌曲播放地址（网易 CDN 直链，播放器直连）。
      * 上游对部分歌曲会返回 code=500（版权/登录限制），此处抛出.message 供上层跳过。
      */
@@ -179,6 +189,9 @@ class MusicRepository {
 
     @Serializable
     private data class PlayerData(val url: String = "")
+
+    @Serializable
+    private data class LyricsData(val lyrics: String = "")
 
     private companion object {
         /** 上游单页最大返回条数 */

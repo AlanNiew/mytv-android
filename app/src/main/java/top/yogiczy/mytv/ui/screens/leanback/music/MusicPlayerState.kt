@@ -27,6 +27,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yogiczy.mytv.R
+import top.yogiczy.mytv.data.entities.LyricLine
+import top.yogiczy.mytv.data.entities.LrcParser
 import top.yogiczy.mytv.data.entities.MusicTrack
 import top.yogiczy.mytv.data.repositories.music.MusicRepository
 import top.yogiczy.mytv.ui.utils.SP
@@ -78,6 +80,14 @@ class MusicPlayerState(
     var duration by mutableLongStateOf(0)
         private set
 
+    /** 当前歌曲歌词（LRC 解析结果，按播放进度自动跟随） */
+    var lyrics by mutableStateOf<List<LyricLine>>(emptyList())
+        private set
+
+    /** 当前高亮的歌词行下标（-1 表示尚未到第一行） */
+    var lyricIndex by mutableIntStateOf(-1)
+        private set
+
     /** 错误信息（整张歌单全失败时展示） */
     var error by mutableStateOf<String?>(null)
         private set
@@ -103,6 +113,7 @@ class MusicPlayerState(
 
     private var loadJob: Job? = null
     private var positionJob: Job? = null
+    private var lyricsJob: Job? = null
     /** 单曲失败连续跳歌计数（防坏列表无限循环跳歌） */
     private var failSkipCount = 0
 
@@ -190,6 +201,9 @@ class MusicPlayerState(
         if (target < 0) return
 
         loadJob?.cancel()
+        lyricsJob?.cancel()
+        lyrics = emptyList()
+        lyricIndex = -1
         loadJob = coroutineScope.launch {
             val track = tracks[target]
             log.d("播放歌曲(${target + 1}/${tracks.size}): ${track.name}")
@@ -207,6 +221,16 @@ class MusicPlayerState(
                 )
                 player.prepare()
                 player.play()
+
+                // 歌词单独拉取：失败静默降级为「无歌词」，不影响播放
+                lyricsJob = coroutineScope.launch {
+                    try {
+                        val raw = repository.getLyrics(SP.musicApiUrl, track.musicId)
+                        lyrics = LrcParser.parse(raw)
+                    } catch (ex: Exception) {
+                        log.w("获取歌词失败: ${track.name}（${ex.message}）")
+                    }
+                }
             } catch (ex: Exception) {
                 // 拉地址失败：自动跳过
                 log.w("获取播放地址失败: ${track.name}（${ex.message}）")
@@ -255,6 +279,11 @@ class MusicPlayerState(
             while (true) {
                 position = player.currentPosition.coerceAtLeast(0)
                 duration = player.duration.coerceAtLeast(0)
+                lyricIndex = if (lyrics.isEmpty()) {
+                    -1
+                } else {
+                    lyrics.indexOfLast { it.timeMs <= position }
+                }
                 delay(500)
             }
         }
@@ -265,6 +294,8 @@ class MusicPlayerState(
         loadJob = null
         positionJob?.cancel()
         positionJob = null
+        lyricsJob?.cancel()
+        lyricsJob = null
         player.removeListener(playerListener)
         player.release()
     }
