@@ -62,8 +62,9 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
 - `data/entities` — models (Iptv, Epg, MusicPlaylist, MusicTrack, …).
 - `data/repositories` — `iptv/` (+`iptv/parser`: M3U/TVBox/Default), `epg/` (+`epg/fetcher`, pure-Kotlin
   `EpgXmlParser`/`EpgTimeParser`), `git/` (+`git/parser`: Gitee only — update channel is Gitee, GitHub
-  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (hntv-api `/api/music`
-  proxy), `config/` (`RemoteConfigRepository` + `RemoteConfig`: fetches Gitee-hosted JSON), `FileCacheRepository`.
+  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (GeWhale NetEase API proxy:
+  `GET /search`, `/music`, `/player?id=`, `POST /playlist`; unified `{code,message,data}` envelope),
+  `config/` (`RemoteConfigRepository` + `RemoteConfig`: fetches Gitee-hosted JSON), `FileCacheRepository`.
   `data/utils/Constants.kt` — default source URLs/constants.
 - `ui/screens/leanback/` — `main/`, `panel/`, `classicpanel/`, `quickpanel/`, `settings/`, `video/`,
   `music/`, `monitor/`, `toast/`, `update/`, each with a `components/` subpackage. `ui/theme/` has
@@ -82,9 +83,14 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
   requires `android.permission.WAKE_LOCK` in `AndroidManifest.xml`; `ManifestWakeLockPermissionTest`
   guards this invariant — if you touch wake mode/manifest, run that test.
 - **Music player:** separate audio-only ExoPlayer in `ui/screens/leanback/music/MusicPlayerState.kt`,
-  owned by `MainContent` so playback survives closing the music screen. `MusicRepository` fetches play
-  URLs from hntv-api `/api/music/play` per song (NetEase CDN links expire — never cache/reuse). Auto-
+  owned by `MainContent` so playback survives closing the music screen. `MusicRepository.getPlayUrl`
+  hits `GET /player?id=&level=` per song (NetEase CDN links expire — never cache/reuse). Auto-
   advance and skip-on-error across the playlist; `failSkipCount` guards against infinite skip loops.
+  The upstream has **no playlist-list endpoint** — the PLAYLISTS page is built from
+  `SP.musicPlaylistIds` (default NetEase charts in `Constants.MUSIC_DEFAULT_PLAYLIST_IDS`, overridable
+  via `mytv-config.json`), each id resolved through `POST /playlist`. `music_id` arrives as a JSON
+  number, so `MusicTrack.musicId` uses `FlexibleStringSerializer` (string/number tolerant) — do not
+  replace it with a plain `String`.
 - **Dynamic source URLs:** defaults are overridable by a Gitee-hosted JSON file
   (`Constants.REMOTE_CONFIG_URL`, template `mytv-config.json` at repo root). `MyTVApplication.onCreate`
   fetches it in a background `appScope` coroutine and calls `SP.applyRemoteConfig(...)`; failures fall

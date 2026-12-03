@@ -94,7 +94,7 @@ fun LeanbackMusicScreen(
         playlistsLoading = true
         playlistsError = null
         try {
-            playlists = repository.getPlaylists(SP.musicApiUrl)
+            playlists = repository.getPlaylists(SP.musicApiUrl, SP.musicPlaylistIds)
         } catch (ex: Exception) {
             playlistsError = ex.message
         }

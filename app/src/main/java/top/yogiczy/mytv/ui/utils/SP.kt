@@ -30,11 +30,13 @@ object SP {
     /** 由启动流程调用：把 Gitee 远程配置的覆盖值注入内存（不持久化） */
     fun applyRemoteConfig(
         musicApiUrl: String?,
+        musicPlaylistIds: List<String>?,
         iptvSourceUrl: String?,
         epgXmlUrl: String?,
     ) {
         remoteOverrides = RemoteOverrides(
             musicApiUrl = musicApiUrl?.takeIf { it.isNotBlank() },
+            musicPlaylistIds = musicPlaylistIds?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() },
             iptvSourceUrl = iptvSourceUrl?.takeIf { it.isNotBlank() },
             epgXmlUrl = epgXmlUrl?.takeIf { it.isNotBlank() },
         )
@@ -42,6 +44,7 @@ object SP {
 
     private data class RemoteOverrides(
         val musicApiUrl: String? = null,
+        val musicPlaylistIds: List<String>? = null,
         val iptvSourceUrl: String? = null,
         val epgXmlUrl: String? = null,
     )
@@ -294,6 +297,10 @@ object SP {
             Constants.MUSIC_PLAY_LEVEL
         }
         set(value) = sp.edit().putString(KEY.MUSIC_PLAY_LEVEL.name, value).apply()
+
+    /** 音乐歌单ID列表（远程配置优先，否则内置默认榜单） */
+    val musicPlaylistIds: List<String>
+        get() = remoteOverrides.musicPlaylistIds ?: Constants.MUSIC_DEFAULT_PLAYLIST_IDS
 
     /** 上一次进入的歌单ID */
     var musicLastPlaylistId: String
