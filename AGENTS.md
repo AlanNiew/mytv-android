@@ -62,8 +62,9 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
 - `data/entities` — models (Iptv, Epg, MusicPlaylist, MusicTrack, …).
 - `data/repositories` — `iptv/` (+`iptv/parser`: M3U/TVBox/Default), `epg/` (+`epg/fetcher`, pure-Kotlin
   `EpgXmlParser`/`EpgTimeParser`), `git/` (+`git/parser`: Gitee only — update channel is Gitee, GitHub
-  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (GeWhale NetEase API proxy:
-  `GET /search`, `/music`, `/lyrics?id=`, `/player?id=`, `POST /playlist`; unified `{code,message,data}` envelope),
+  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (hntv-api `/api/music/*` proxy:
+  `GET /playlists`, `GET /playlist?id=&pageNum=&pageSize=`, `GET /search`, `GET /play`, `GET /lyrics`;
+  backend holds the shared NetEase member cookie, App never does),
   `config/` (`RemoteConfigRepository` + `RemoteConfig`: fetches Gitee-hosted JSON), `FileCacheRepository`.
   `data/utils/Constants.kt` — default source URLs/constants.
 - `ui/screens/leanback/` — `main/`, `panel/`, `classicpanel/`, `quickpanel/`, `settings/`, `video/`,
@@ -84,17 +85,21 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
   guards this invariant — if you touch wake mode/manifest, run that test.
 - **Music player:** separate audio-only ExoPlayer in `ui/screens/leanback/music/MusicPlayerState.kt`,
   owned by `MainContent` so playback survives closing the music screen. `MusicRepository.getPlayUrl`
-  hits `GET /player?id=&level=` per song (NetEase CDN links expire — never cache/reuse). Auto-
-  advance and skip-on-error across the playlist; `failSkipCount` guards against infinite skip loops.
-  The upstream has **no playlist-list endpoint** — the PLAYLISTS page is built from
-  `SP.musicPlaylistIds` (default NetEase charts in `Constants.MUSIC_DEFAULT_PLAYLIST_IDS`, overridable
-  via `mytv-config.json`), each id resolved through `POST /playlist`. `music_id` arrives as a JSON
-  number, so `MusicTrack.musicId` uses `FlexibleStringSerializer` (string/number tolerant) — do not
-  replace it with a plain `String`.
-  Lyrics: `/search` and `/music` return an empty `lyrics` field — `MusicRepository.getLyrics` must
-  call `GET /lyrics?id=` separately; `LrcParser` (pure Kotlin) parses standard `[mm:ss.xx]` LRC.
-  `MusicPlayerState` re-fetches per song and `MusicLyricsView` scrolls a 5-line window with D-Pad
+  hits `GET /api/music/play?id=&level=` per song (NetEase CDN links expire — never cache/reuse).
+  Auto-advance and skip-on-error across the playlist; `failSkipCount` guards against infinite skip
+  loops. The playlist list and shared member cookie are **maintained in the hntv-api admin backend**
+  (`/admin/music`, SQLite); the app only calls `GET /api/music/playlists` — never hardcode playlist
+  IDs or ship a member cookie in the client. `music_id` arrives as a JSON number, so
+  `MusicTrack.musicId` uses `FlexibleStringSerializer` (string/number tolerant) — do not replace it
+  with a plain `String`. `MusicPlaylist` accepts both `coverUrl` (list endpoint) and `coverImgUrl`
+  (detail endpoint); keep the computed `coverUrl` accessor when changing that entity.
+  Lyrics: search/detail responses carry an empty `lyrics` field — `MusicRepository.getLyrics` must
+  call `GET /api/music/lyrics?id=` separately; `LrcParser` (pure Kotlin) parses standard `[mm:ss.xx]`
+  LRC. `MusicPlayerState` re-fetches per song and `MusicLyricsView` scrolls a 5-line window with D-Pad
   focus left on the outer box (up/down still switch tracks).
+  Pause/seek must keep position and lyric highlight current (`updatePosition()`); position polling
+  is cancelled on pause. Video resume is guarded by `shouldResumePlayProvider` so returning to the
+  app never produces two audio sources.
 - **Dynamic source URLs:** defaults are overridable by a Gitee-hosted JSON file
   (`Constants.REMOTE_CONFIG_URL`, template `mytv-config.json` at repo root). `MyTVApplication.onCreate`
   fetches it in a background `appScope` coroutine and calls `SP.applyRemoteConfig(...)`; failures fall

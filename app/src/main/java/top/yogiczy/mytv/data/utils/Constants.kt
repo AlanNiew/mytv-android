@@ -38,30 +38,15 @@ object Constants {
     const val EPG_XML_URL = "http://60.204.147.98:15002/api/live.xml.gz"
 
     /**
-     * 音乐API地址（GeWhale 网易云接口服务，端口 15001）
+     * 音乐API地址（hntv-api 后台代理，端口 15002）。
+     * 歌单与公用会员 cookie 由后台维护，App 不直连上游 15001。
      */
-    const val MUSIC_API_URL = "http://60.204.147.98:15001"
+    const val MUSIC_API_URL = "http://60.204.147.98:15002"
 
     /**
      * 音乐默认音质：standard/exhigh/lossless/hires
      */
     const val MUSIC_PLAY_LEVEL = "exhigh"
-
-    /**
-     * 音乐默认歌单ID列表（网易云官方榜单）。
-     * 上游服务没有"歌单列表"端点，这里维护歌单ID，由 App 逐个拉取详情展示。
-     * 可在远程配置文件 mytv-config.json 的 musicPlaylistIds 中覆盖。
-     * - 3778678  热歌榜
-     * - 3779629  新歌榜
-     * - 19723756 飙升榜
-     * - 2884035  原创榜
-     */
-    val MUSIC_DEFAULT_PLAYLIST_IDS = listOf(
-        "3778678",
-        "3779629",
-        "19723756",
-        "2884035",
-    )
 
     /**
      * 节目单刷新时间阈值（小时）

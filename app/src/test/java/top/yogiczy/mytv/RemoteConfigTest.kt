@@ -16,21 +16,19 @@ class RemoteConfigTest {
     @Test
     fun `完整配置正确解析`() {
         val body = """
-            {"musicApiUrl":"http://a:1","musicPlaylistIds":["1","2"],"iptvSourceUrl":"http://a:1/live.m3u8","epgXmlUrl":"http://a:1/epg.xml"}
+            {"musicApiUrl":"http://a:15002","iptvSourceUrl":"http://a:1/live.m3u8","epgXmlUrl":"http://a:1/epg.xml"}
         """.trimIndent()
         val config = json.decodeFromString<RemoteConfig>(body)
-        assertEquals("http://a:1", config.musicApiUrl)
-        assertEquals(listOf("1", "2"), config.musicPlaylistIds)
+        assertEquals("http://a:15002", config.musicApiUrl)
         assertEquals("http://a:1/live.m3u8", config.iptvSourceUrl)
         assertEquals("http://a:1/epg.xml", config.epgXmlUrl)
     }
 
     @Test
     fun `缺失字段与未知字段安全忽略`() {
-        val body = """{"musicApiUrl":"http://a:1","unknownField":123}"""
+        val body = """{"musicApiUrl":"http://a:15002","unknownField":123}"""
         val config = json.decodeFromString<RemoteConfig>(body)
-        assertEquals("http://a:1", config.musicApiUrl)
-        assertNull(config.musicPlaylistIds)
+        assertEquals("http://a:15002", config.musicApiUrl)
         assertNull(config.iptvSourceUrl)
         assertNull(config.epgXmlUrl)
     }
@@ -39,7 +37,6 @@ class RemoteConfigTest {
     fun `空JSON得到全空配置`() {
         val config = json.decodeFromString<RemoteConfig>("{}")
         assertNull(config.musicApiUrl)
-        assertNull(config.musicPlaylistIds)
         assertNull(config.iptvSourceUrl)
         assertNull(config.epgXmlUrl)
     }
