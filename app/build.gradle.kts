@@ -19,7 +19,7 @@ val versionCodeValue = (System.getenv("VERSION_CODE")
     ?: keystoreProperties.getProperty("versionCode"))?.toIntOrNull() ?: 1
 val versionNameValue = System.getenv("VERSION_NAME")
     ?: keystoreProperties.getProperty("versionName")
-    ?: "2.0.0"
+    ?: "2.1.0"
 
 android {
     namespace = "top.yogiczy.mytv"
