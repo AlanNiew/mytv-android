@@ -11,9 +11,10 @@ import kotlinx.serialization.Serializable
  * 文件示例：
  * ```json
  * {
- *   "musicApiUrl": "http://60.204.147.98:15002",
- *   "iptvSourceUrl": "http://60.204.147.98:15002/api/live.m3u8",
- *   "epgXmlUrl": "http://60.204.147.98:15002/api/live.xml.gz"
+ *   "musicApiUrl": "http://106.15.25.251:18085",
+ *   "musicPlaylistIds": ["3778678", "3779629", "19723756", "2884035"],
+ *   "iptvSourceUrl": "http://106.15.25.251:15002/api/live.m3u8",
+ *   "epgXmlUrl": "http://106.15.25.251:15002/api/live.xml.gz"
  * }
  * ```
  *
@@ -22,6 +23,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class RemoteConfig(
     val musicApiUrl: String? = null,
+    /** 歌单 ID 列表；上游无歌单列表端点，缺失时回退内置榜单 ID */
+    val musicPlaylistIds: List<String>? = null,
     val iptvSourceUrl: String? = null,
     val epgXmlUrl: String? = null,
 )

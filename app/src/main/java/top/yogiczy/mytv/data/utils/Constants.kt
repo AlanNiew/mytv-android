@@ -25,7 +25,7 @@ object Constants {
     /**
      * IPTV源地址
      */
-    const val IPTV_SOURCE_URL = "http://60.204.147.98:15002/api/live.m3u8"
+    const val IPTV_SOURCE_URL = "http://106.15.25.251:15002/api/live.m3u8"
 
     /**
      * IPTV源缓存时间（毫秒）
@@ -35,18 +35,24 @@ object Constants {
     /**
      * 节目单XML地址
      */
-    const val EPG_XML_URL = "http://60.204.147.98:15002/api/live.xml.gz"
+    const val EPG_XML_URL = "http://106.15.25.251:15002/api/live.xml.gz"
 
     /**
-     * 音乐API地址（hntv-api 后台代理，端口 15002）。
-     * 歌单与公用会员 cookie 由后台维护，App 不直连上游 15001。
+     * 音乐API地址（GeWhale 网易云接口服务，直连无 /api 前缀）。
+     * 上游没有歌单列表端点，默认歌单由 [MUSIC_DEFAULT_PLAYLIST_IDS] 提供。
      */
-    const val MUSIC_API_URL = "http://60.204.147.98:15002"
+    const val MUSIC_API_URL = "http://106.15.25.251:18085"
 
     /**
      * 音乐默认音质：standard/exhigh/lossless/hires
      */
     const val MUSIC_PLAY_LEVEL = "exhigh"
+
+    /**
+     * 默认歌单 ID（网易云官方榜单，实测可直接按 id 拉取详情）。
+     * 可通过 Gitee 远程配置的 musicPlaylistIds 覆盖。
+     */
+    val MUSIC_DEFAULT_PLAYLIST_IDS = listOf("3778678", "3779629", "19723756", "2884035")
 
     /**
      * 节目单刷新时间阈值（小时）

@@ -6,8 +6,8 @@ import kotlinx.serialization.Serializable
 /**
  * 音乐歌单
  *
- * 两个接口的封面字段名不同：列表接口 /api/music/playlists 返回 coverUrl，
- * 详情接口 /api/music/playlist 返回 coverImgUrl，这里两者都接收。
+ * 上游不同响应的封面字段名不同（coverUrl / coverImgUrl），这里两者都接收；
+ * 统一通过计算属性 coverUrl 读取。
  */
 @Serializable
 data class MusicPlaylist(

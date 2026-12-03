@@ -1,5 +1,6 @@
 {
-  "musicApiUrl": "http://60.204.147.98:15002",
-  "iptvSourceUrl": "http://60.204.147.98:15002/api/live.m3u8",
-  "epgXmlUrl": "http://60.204.147.98:15002/api/live.xml.gz"
+  "musicApiUrl": "http://106.15.25.251:18085",
+  "musicPlaylistIds": ["3778678", "3779629", "19723756", "2884035"],
+  "iptvSourceUrl": "http://106.15.25.251:15002/api/live.m3u8",
+  "epgXmlUrl": "http://106.15.25.251:15002/api/live.xml.gz"
 }

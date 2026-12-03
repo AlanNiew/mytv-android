@@ -6,8 +6,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import top.yogiczy.mytv.data.OkHttpClientProvider
 import top.yogiczy.mytv.data.entities.MusicPlaylist
 import top.yogiczy.mytv.data.entities.MusicPlaylistDetail
@@ -15,31 +18,54 @@ import top.yogiczy.mytv.data.entities.MusicTrack
 import top.yogiczy.mytv.utils.Logger
 
 /**
- * 音乐数据获取（hntv-api 后台代理层）
+ * 音乐数据获取（GeWhale 网易云接口服务，直连，无 /api 前缀）。
  *
- * 服务地址默认 http://60.204.147.98:15002（hntv-api）；后台持有公用会员 cookie，
- * App 不直连上游 15001，也不保存任何会员凭证。端点：
- * - GET /api/music/playlists            -> { playlists: [MusicPlaylist] }
- * - GET /api/music/playlist?id=&pageNum=&pageSize= -> { data: MusicPlaylistDetail }
- * - GET /api/music/search?keyword=&limit= -> { tracks: [MusicTrack] }
- * - GET /api/music/play?id=&level=       -> { url, level }（网易 CDN 直链）
- * - GET /api/music/lyrics?id=            -> { data: { lyrics } }
+ * 地址默认 http://106.15.25.251:18085；所有响应统一为 {code,message,data} 信封：
+ * - POST /playlist  body {"id":歌单ID,"pageNum":..,"pageSize":..} -> data 为歌单详情
+ * - GET  /search?keyword=&limit=    -> data 为歌曲数组
+ * - GET  /player?id=&level=         -> data 为播放直链
+ * - GET  /lyrics?id=                -> data 为 LRC 文本
  *
- * 歌单列表由后台管理（SQLite 唯一数据源），App 不再维护歌单 ID。
+ * 上游没有歌单列表端点，歌单列表由传入的 ID 列表逐个拉取详情拼成；
+ * 会员 cookie 由服务端持有，App 不保存任何会员凭证。
  */
 class MusicRepository {
     private val log = Logger.create(javaClass.simpleName)
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** 获取后台维护的歌单列表（空列表视为后台尚未配置，展示错误提示） */
-    suspend fun getPlaylists(apiUrl: String): List<MusicPlaylist> {
-        val body = getJson("$apiUrl/api/music/playlists")
-        val playlists = json.decodeFromString<PlaylistsResponse>(body).playlists
-        if (playlists.isEmpty()) {
-            throw Exception("后台尚未配置音乐歌单")
+    /** 按传入的歌单 ID 并发获取歌单概览（单个失败用占位卡，全部失败才抛出错误） */
+    suspend fun getPlaylists(
+        apiUrl: String,
+        playlistIds: List<String>,
+    ): List<MusicPlaylist> = coroutineScope {
+        val results = playlistIds.map { id ->
+            async(Dispatchers.IO) {
+                runCatching {
+                    val detail = getPlaylistDetail(apiUrl, id, pageNum = 1, pageSize = 1)
+                    val playlist = detail.playlist
+                    MusicPlaylist(
+                        id = id,
+                        name = playlist.name.ifBlank { "歌单 $id" },
+                        coverImgUrl = playlist.coverUrl,
+                        trackCount = playlist.trackCount,
+                        description = playlist.description,
+                        creator = playlist.creator,
+                    )
+                }
+            }
+        }.awaitAll()
+
+        // 全部失败时展示错误提示，而不是一堆无意义的占位卡
+        if (results.all { it.isFailure }) {
+            throw results.first().exceptionOrNull() ?: Exception("加载歌单失败")
         }
-        return playlists
+        results.mapIndexed { index, result ->
+            result.getOrNull() ?: MusicPlaylist(
+                id = playlistIds[index],
+                name = "歌单 ${playlistIds[index]}",
+            )
+        }
     }
 
     /** 获取歌单详情（歌曲分页） */
@@ -49,10 +75,9 @@ class MusicRepository {
         pageNum: Int = 1,
         pageSize: Int = 100,
     ): MusicPlaylistDetail {
-        val url = "$apiUrl/api/music/playlist?id=${playlistId.urlEncode()}" +
-            "&pageNum=$pageNum&pageSize=$pageSize"
-        return json.decodeFromString<PlaylistDetailResponse>(getJson(url)).data
-            ?: throw Exception("歌单数据为空")
+        val body = json.encodeToString(PlaylistRequest(playlistId, pageNum, pageSize))
+            .toRequestBody("application/json; charset=utf-8".toMediaType())
+        return decodeEnvelope<MusicPlaylistDetail>(request("$apiUrl/playlist", body))
     }
 
     /**
@@ -79,80 +104,81 @@ class MusicRepository {
 
     /** 搜索歌曲（无结果返回空列表，不视为错误） */
     suspend fun search(apiUrl: String, keyword: String, limit: Int = 30): List<MusicTrack> {
-        val url = "$apiUrl/api/music/search?keyword=${keyword.urlEncode()}&limit=$limit"
-        return json.decodeFromString<SearchResponse>(getJson(url)).tracks
+        val url = "$apiUrl/search?keyword=${keyword.urlEncode()}&limit=$limit"
+        return decodeEnvelope<List<MusicTrack>>(request(url))
     }
 
     /**
      * 获取歌词（LRC 文本）。
-     * 注意：搜索/歌单返回的 lyrics 字段通常为空，必须单独请求 /api/music/lyrics。
+     * 搜索/歌单返回的 lyrics 字段通常为空，必须单独请求 /lyrics。
      * 拉取失败交由调用方静默降级（没有歌词不影响播放）。
      */
     suspend fun getLyrics(apiUrl: String, musicId: String): String {
-        val url = "$apiUrl/api/music/lyrics?id=${musicId.urlEncode()}"
-        return json.decodeFromString<LyricsResponse>(getJson(url)).data?.lyrics
-            ?: throw Exception("歌词数据为空")
+        val url = "$apiUrl/lyrics?id=${musicId.urlEncode()}"
+        return decodeEnvelope<LyricsData>(request(url)).lyrics
     }
 
     /**
      * 获取歌曲播放地址（网易 CDN 直链，播放器直连）。
-     * 后台对部分歌曲会返回 HTTP 502（版权/登录限制），此处抛出错误供上层跳过。
+     * 部分歌曲上游返回 code=500（版权/登录限制），此处抛出错误供上层跳过。
      */
     suspend fun getPlayUrl(apiUrl: String, musicId: String, level: String): String {
-        val url = "$apiUrl/api/music/play?id=${musicId.urlEncode()}&level=$level"
-        val response = json.decodeFromString<PlayResponse>(getJson(url))
-        return response.url.ifBlank { throw Exception("播放地址为空") }
+        val url = "$apiUrl/player?id=${musicId.urlEncode()}&level=$level"
+        val data = decodeEnvelope<PlayData>(request(url))
+        return data.url.ifBlank { throw Exception("播放地址为空") }
     }
 
-    private suspend fun getJson(url: String): String = withContext(Dispatchers.IO) {
-        log.d("GET $url")
-        val request = Request.Builder().url(url).build()
-        val response = try {
-            OkHttpClientProvider.client.newCall(request).execute()
-        } catch (ex: Exception) {
-            log.e("音乐接口请求失败", ex)
-            throw Exception("音乐接口请求失败，请检查网络连接", ex)
-        }
-        response.use {
-            val body = it.body?.string()
-            if (!it.isSuccessful) {
-                // 后台 Flask 错误响应为 {"error": "..."}，尽量透出原文方便定位
-                val error = body?.let { text ->
-                    runCatching { json.decodeFromString<ErrorResponse>(text).error }.getOrNull()
-                }
-                throw Exception(
-                    listOfNotNull(error, "HTTP ${it.code}").joinToString("：").let { msg ->
-                        "音乐接口请求失败: $msg"
-                    }
-                )
+    private suspend fun request(url: String, body: okhttp3.RequestBody? = null): String =
+        withContext(Dispatchers.IO) {
+            log.d("音乐接口请求 $url")
+            val builder = Request.Builder().url(url)
+            if (body != null) builder.post(body)
+            val response = try {
+                OkHttpClientProvider.client.newCall(builder.build()).execute()
+            } catch (ex: Exception) {
+                log.e("音乐接口请求失败", ex)
+                throw Exception("音乐接口请求失败，请检查网络连接", ex)
             }
-            body ?: throw Exception("音乐接口响应为空")
+            response.use {
+                val text = it.body?.string()
+                if (!it.isSuccessful) {
+                    throw Exception("音乐接口请求失败：HTTP ${it.code}")
+                }
+                text ?: throw Exception("音乐接口响应为空")
+            }
         }
+
+    /** 解析统一信封；code 非 200 或 data 为空都视为错误 */
+    private inline fun <reified T> decodeEnvelope(body: String): T {
+        val envelope = json.decodeFromString<ApiResponse<T>>(body)
+        if (envelope.code != 200) {
+            throw Exception(envelope.message.ifBlank { "音乐接口请求失败" })
+        }
+        return envelope.data ?: throw Exception("音乐接口返回空数据")
     }
 
     private fun String.urlEncode(): String =
         java.net.URLEncoder.encode(this, "UTF-8")
 
     @Serializable
-    private data class PlaylistsResponse(val playlists: List<MusicPlaylist> = emptyList())
+    private data class ApiResponse<T>(
+        val code: Int = 0,
+        val message: String = "",
+        val data: T? = null,
+    )
 
     @Serializable
-    private data class PlaylistDetailResponse(val data: MusicPlaylistDetail? = null)
+    private data class PlaylistRequest(
+        val id: String,
+        val pageNum: Int,
+        val pageSize: Int,
+    )
 
     @Serializable
-    private data class SearchResponse(val tracks: List<MusicTrack> = emptyList())
-
-    @Serializable
-    private data class LyricsResponse(val data: LyricsData? = null)
-
-    @Serializable
-    private data class PlayResponse(val url: String = "")
+    private data class PlayData(val url: String = "")
 
     @Serializable
     private data class LyricsData(val lyrics: String = "")
-
-    @Serializable
-    private data class ErrorResponse(val error: String? = null)
 
     private companion object {
         /** 上游单页最大返回条数 */
