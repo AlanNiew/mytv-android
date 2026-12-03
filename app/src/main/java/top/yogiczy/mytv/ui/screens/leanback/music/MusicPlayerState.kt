@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import top.yogiczy.mytv.R
 import top.yogiczy.mytv.data.entities.LyricLine
@@ -147,6 +148,11 @@ class MusicPlayerState(
             if (isPlaying) {
                 failSkipCount = 0
                 startPositionJob()
+            } else {
+                // 暂停时停止轮询，避免每 500ms 空转刷新（白耗 CPU 与触发重组）
+                positionJob?.cancel()
+                positionJob = null
+                updatePosition()
             }
         }
 
@@ -227,6 +233,7 @@ class MusicPlayerState(
                     try {
                         val raw = repository.getLyrics(SP.musicApiUrl, track.musicId)
                         lyrics = LrcParser.parse(raw)
+                        updatePosition()
                     } catch (ex: Exception) {
                         log.w("获取歌词失败: ${track.name}（${ex.message}）")
                     }
@@ -271,19 +278,26 @@ class MusicPlayerState(
     /** 跳转进度 */
     fun seekTo(ms: Long) {
         player.seekTo(ms.coerceIn(0, duration.coerceAtLeast(0)))
+        // 暂停时没有轮询任务，跳转后立即刷新进度与歌词高亮
+        updatePosition()
+    }
+
+    /** 同步播放器进度、时长与当前歌词行 */
+    private fun updatePosition() {
+        position = player.currentPosition.coerceAtLeast(0)
+        duration = player.duration.coerceAtLeast(0)
+        lyricIndex = if (lyrics.isEmpty()) {
+            -1
+        } else {
+            lyrics.indexOfLast { it.timeMs <= position }
+        }
     }
 
     private fun startPositionJob() {
         positionJob?.cancel()
         positionJob = coroutineScope.launch {
-            while (true) {
-                position = player.currentPosition.coerceAtLeast(0)
-                duration = player.duration.coerceAtLeast(0)
-                lyricIndex = if (lyrics.isEmpty()) {
-                    -1
-                } else {
-                    lyrics.indexOfLast { it.timeMs <= position }
-                }
+            while (isActive) {
+                updatePosition()
                 delay(500)
             }
         }

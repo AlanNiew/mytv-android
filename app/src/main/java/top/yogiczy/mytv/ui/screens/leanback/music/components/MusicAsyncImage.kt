@@ -25,6 +25,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * 音乐封面异步加载（OkHttp + 内存 LruCache，零第三方图片库依赖）
+ *
+ * [imageSizePx] 指定向 CDN 请求的尺寸：大封面用 1000，列表缩略图用 120，避免每行都下载大图。
  */
 @Composable
 fun MusicAsyncImage(
@@ -32,8 +34,9 @@ fun MusicAsyncImage(
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
     placeholderColor: Color = Color(0xFF2A2A2E),
+    imageSizePx: Int = 1000,
 ) {
-    val bitmap = rememberMusicBitmap(url)
+    val bitmap = rememberMusicBitmap(url, imageSizePx)
 
     Box(
         modifier = modifier.background(placeholderColor),
@@ -52,15 +55,15 @@ fun MusicAsyncImage(
 
 /** 封面位图加载状态（IO 线程拉取，命中内存缓存时同步返回） */
 @Composable
-private fun rememberMusicBitmap(url: String): Bitmap? {
-    var bitmap by remember(url) {
-        mutableStateOf(if (url.isBlank()) null else MusicCoverCache.get(url))
+private fun rememberMusicBitmap(url: String, imageSizePx: Int): Bitmap? {
+    var bitmap by remember(url, imageSizePx) {
+        mutableStateOf(if (url.isBlank()) null else MusicCoverCache.get(url, imageSizePx))
     }
 
-    // URL 变化时重新加载；缓存命中时 LaunchedEffect 内会立即复用缓存，不产生额外网络请求
-    LaunchedEffect(url) {
+    // URL/尺寸变化时重新加载；缓存命中时 LaunchedEffect 内会立即复用缓存，不产生额外网络请求
+    LaunchedEffect(url, imageSizePx) {
         if (url.isBlank()) return@LaunchedEffect
-        bitmap = withContext(Dispatchers.IO) { MusicCoverCache.load(url) }
+        bitmap = withContext(Dispatchers.IO) { MusicCoverCache.load(url, imageSizePx) }
     }
 
     return bitmap
@@ -69,26 +72,30 @@ private fun rememberMusicBitmap(url: String): Bitmap? {
 /** 封面内存缓存 + 网络加载 */
 object MusicCoverCache {
     private const val MAX_BYTES = 8 * 1024 * 1024  // 8MB 内存上限
-    private const val MAX_SIDE = 1024               // 封面最大边（px）；380dp 屏上按 2x 密度需 ~760px
-    private const val CDN_SIZE_PARAM = "param=1000y1000"
+    private const val MAX_SIDE = 1024               // 解码后的最大边（px），不再二次缩小
 
     private val cache = object : LruCache<String, Bitmap>(MAX_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             value.byteCount.coerceAtLeast(1)
     }
 
-    fun get(url: String): Bitmap? = cache.get(url)
+    // 同一张图可能以不同尺寸被请求（大封面 / 列表缩略图），缓存键必须区分尺寸
+    private fun key(url: String, size: Int) = "$url|$size"
 
-    fun load(url: String): Bitmap? {
-        cache.get(url)?.let { return it }
+    fun get(url: String, size: Int): Bitmap? = cache.get(key(url, size))
+
+    fun load(url: String, requestedSize: Int): Bitmap? {
+        val size = requestedSize.coerceIn(64, MAX_SIDE)
+        val cacheKey = key(url, size)
+        cache.get(cacheKey)?.let { return it }
 
         try {
-            val request = Request.Builder().url(coverRequestUrl(url)).build()
+            val request = Request.Builder().url(coverRequestUrl(url, size)).build()
             OkHttpClientProvider.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val bytes = response.body?.bytes() ?: return null
 
-                // 采样压缩避免大图占用过多内存
+                // 采样压缩避免异常大图占用过多内存
                 val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                 var sampleSize = 1
@@ -100,7 +107,7 @@ object MusicCoverCache {
 
                 val decodeOptions = BitmapFactory.Options().apply { inSampleSize = sampleSize }
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOptions)
-                if (bitmap != null) cache.put(url, bitmap)
+                if (bitmap != null) cache.put(cacheKey, bitmap)
                 return bitmap
             }
         } catch (ex: Exception) {
@@ -109,10 +116,9 @@ object MusicCoverCache {
     }
 
     /**
-     * 让网易云 CDN 直接返回 1000x1000 版本：
-     * 原图高达 3000x3000（~700KB），既浪费流量也会在本地被过度采样而发虚。
-     * 先去掉已有查询串（通常是上游自带的尺寸参数），再统一指定尺寸。
+     * 让网易云 CDN 直接返回指定尺寸：原图高达 3000x3000（~700KB），
+     * 既浪费流量也会在本地被过度采样而发虚。先去掉已有查询串（通常是上游自带的尺寸参数）。
      */
-    private fun coverRequestUrl(url: String): String =
-        "${url.substringBefore('?')}?$CDN_SIZE_PARAM"
+    private fun coverRequestUrl(url: String, size: Int): String =
+        "${url.substringBefore('?')}?param=${size}y$size"
 }

@@ -19,6 +19,12 @@ data class MusicPlaylist(
 
     /** 歌曲总数 */
     val trackCount: Int = 0,
+
+    /** 歌单简介 */
+    val description: String = "",
+
+    /** 创建者（官方榜单为“网易云音乐”） */
+    val creator: String = "",
 )
 
 /**

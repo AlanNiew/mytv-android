@@ -70,6 +70,9 @@ fun LeanbackMainContent(
     val configuration = LocalConfiguration.current
     val coroutineScope = rememberCoroutineScope()
 
+    // 音乐播放器状态：主界面持有，退出音乐界面仍可后台继续播放
+    val musicPlayerState = rememberLeanbackMusicPlayerState()
+
     val videoPlayerState = rememberLeanbackVideoPlayerState(
         defaultAspectRatioProvider = {
             when (settingsViewModel.videoPlayerAspectRatio) {
@@ -80,15 +83,14 @@ fun LeanbackMainContent(
                     configuration.screenHeightDp.toFloat() / configuration.screenWidthDp.toFloat()
                 }
             }
-        }
+        },
+        // 音乐在播时从后台回到前台不自动恢复视频播放（避免双音源抢焦点）
+        shouldResumePlayProvider = { !musicPlayerState.isPlaying },
     )
     val mainContentState = rememberLeanbackMainContentState(
         videoPlayerState = videoPlayerState,
         iptvGroupList = iptvGroupList,
     )
-
-    // 音乐播放器状态：主界面持有，退出音乐界面仍可后台继续播放
-    val musicPlayerState = rememberLeanbackMusicPlayerState()
 
     // 音乐界面内部返回键处理：返回 true=内部消费，false=主界面应退出音乐
     var musicBackHandler by remember { mutableStateOf<() -> Boolean>({ false }) }

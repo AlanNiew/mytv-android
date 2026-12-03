@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -102,10 +103,14 @@ class LeanbackVideoPlayerState(
 @Composable
 fun rememberLeanbackVideoPlayerState(
     defaultAspectRatioProvider: () -> Float? = { null },
+    /** 是否允许在 ON_RESUME 自动恢复播放（音乐在播时应保持视频暂停，避免双音源） */
+    shouldResumePlayProvider: () -> Boolean = { true },
 ): LeanbackVideoPlayerState {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+    // 用 rememberUpdatedState 保持观察者始终读到最新的守卫值，避免重复注册
+    val shouldResumePlay by rememberUpdatedState(shouldResumePlayProvider)
     val state = remember {
         LeanbackVideoPlayerState(
             LeanbackMedia3VideoPlayer(context, coroutineScope),
@@ -124,7 +129,7 @@ fun rememberLeanbackVideoPlayerState(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                state.play()
+                if (shouldResumePlay()) state.play()
             } else if (event == Lifecycle.Event.ON_STOP) {
                 state.pause()
             }

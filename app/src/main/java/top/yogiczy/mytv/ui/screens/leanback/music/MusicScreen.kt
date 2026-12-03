@@ -36,12 +36,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.foundation.lazy.list.TvLazyColumn
@@ -334,23 +336,15 @@ private fun MusicTrackList(
         modifier = Modifier.fillMaxSize(),
     ) {
         Text(
-            text = playlist?.name ?: "",
-            style = MaterialTheme.typography.headlineMedium,
+            text = stringResource(R.string.music_back_to_playlist),
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(
                 start = childPadding.start,
                 top = childPadding.top,
                 end = childPadding.end,
             ),
-        )
-
-        Text(
-            text = stringResource(R.string.music_back_to_playlist),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = childPadding.start, top = 4.dp),
         )
 
         when {
@@ -365,29 +359,173 @@ private fun MusicTrackList(
                 modifier = Modifier.padding(horizontal = childPadding.start, vertical = 48.dp),
             )
 
-            else -> TvLazyColumn(
-                state = rememberTvLazyListState(max(0, currentTrackIndex())),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                contentPadding = PaddingValues(
-                    top = 16.dp,
-                    bottom = childPadding.bottom,
-                    start = childPadding.start,
-                    end = childPadding.end,
-                ),
-            ) {
-                itemsIndexed(tracks) { index, track ->
-                    MusicTrackItem(
-                        index = index,
-                        track = track,
-                        playing = isCurrentList() && index == currentTrackIndex(),
-                        initialFocused = if (isCurrentList() && currentTrackIndex() >= 0) {
-                            index == currentTrackIndex()
-                        } else {
-                            index == 0
-                        },
-                        onSelected = { onTrackSelected(index) },
+            else -> Column(modifier = Modifier.fillMaxSize()) {
+                MusicTrackListHeader(
+                    playlist = playlist,
+                    trackCount = tracks.size,
+                    onPlayAll = { onTrackSelected(0) },
+                    modifier = Modifier.padding(
+                        start = childPadding.start,
+                        end = childPadding.end,
+                        top = 16.dp,
+                    ),
+                )
+
+                // 列标题，宽度与下方每一行严格对齐
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = childPadding.start + 16.dp,
+                            end = childPadding.end + 16.dp,
+                            top = 16.dp,
+                            bottom = 4.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "#",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(44.dp),
+                    )
+                    // 与下方每行的「序号 + 48dp 封面 + 12dp 间距」对齐
+                    Spacer(modifier = Modifier.width(60.dp))
+                    Text(
+                        text = stringResource(R.string.music_column_title),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.music_column_album),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.width(280.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.music_column_duration),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(72.dp),
                     )
                 }
+
+                TvLazyColumn(
+                    modifier = Modifier.weight(1f),
+                    state = rememberTvLazyListState(max(0, currentTrackIndex())),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(
+                        bottom = childPadding.bottom,
+                        start = childPadding.start + 16.dp,
+                        end = childPadding.end + 16.dp,
+                    ),
+                ) {
+                    itemsIndexed(tracks) { index, track ->
+                        MusicTrackItem(
+                            index = index,
+                            track = track,
+                            playing = isCurrentList() && index == currentTrackIndex(),
+                            initialFocused = if (isCurrentList() && currentTrackIndex() >= 0) {
+                                index == currentTrackIndex()
+                            } else {
+                                index == 0
+                            },
+                            onSelected = { onTrackSelected(index) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 歌单信息头：封面 + 名称 + 创建者/简介 + 播放全部（仿网易云歌单详情页） */
+@Composable
+private fun MusicTrackListHeader(
+    playlist: MusicPlaylist?,
+    trackCount: Int,
+    onPlayAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        MusicAsyncImage(
+            url = playlist?.coverUrl ?: "",
+            contentDescription = playlist?.name,
+            modifier = Modifier
+                .width(180.dp)
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(10.dp)),
+            imageSizePx = 400,
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = playlist?.name ?: "",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            val creator = playlist?.creator.orEmpty()
+            val countText = if (trackCount > 0) {
+                stringResource(R.string.music_track_count, trackCount)
+            } else ""
+            val meta = listOf(creator, countText)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (!playlist?.description.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = playlist.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier
+                    .background(
+                        color = if (focused) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                        shape = RoundedCornerShape(20.dp),
+                    )
+                    .focusable()
+                    .onFocusChanged { focused = it.isFocused || it.hasFocus }
+                    .handleLeanbackKeyEvents(onSelect = onPlayAll)
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.music_play_all),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
             }
         }
     }
@@ -418,7 +556,7 @@ private fun MusicTrackItem(
                     shape = RoundedCornerShape(8.dp),
                 ) else Modifier
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(vertical = 10.dp)
             .focusable()
             .focusRequester(focusRequester)
             .onFocusChanged { focused = it.isFocused || it.hasFocus }
@@ -436,6 +574,18 @@ private fun MusicTrackItem(
             else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(44.dp),
         )
+
+        MusicAsyncImage(
+            url = track.coverUrl,
+            contentDescription = track.name,
+            modifier = Modifier
+                .width(48.dp)
+                .height(48.dp)
+                .clip(RoundedCornerShape(4.dp)),
+            imageSizePx = 120,
+        )
+
+        Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -456,13 +606,22 @@ private fun MusicTrackItem(
             )
         }
 
-        if (track.duration > 0) {
-            Text(
-                text = formatDuration(track.duration),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = track.album,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(280.dp),
+        )
+
+        Text(
+            text = if (track.duration > 0) formatDuration(track.duration) else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(72.dp),
+        )
     }
 }
 
@@ -474,11 +633,16 @@ private fun MusicPlayerPage(
     modifier: Modifier = Modifier,
 ) {
     val track = playerState.currentTrack
+    val focusRequester = remember { FocusRequester() }
+
+    // 播放页必须主动抢焦点，否则遥控器 OK/上下键会被背后的主界面接收
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .focusable()
+            .focusRequester(focusRequester)
             .handleLeanbackKeyEvents(
                 onSelect = { playerState.togglePlayPause() },
                 onUp = { playerState.playPrev() },

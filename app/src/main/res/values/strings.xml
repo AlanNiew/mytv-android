@@ -53,12 +53,16 @@
     <string name="music_no_lyrics">暂无歌词</string>
     <string name="music_loading_failed">加载失败，请检查网络连接</string>
     <string name="music_track_count">%1$d首</string>
+    <string name="music_play_all">▶ 播放全部</string>
+    <string name="music_column_title">标题</string>
+    <string name="music_column_album">专辑</string>
+    <string name="music_column_duration">时长</string>
     <string name="music_now_playing">♪ %1$s</string>
     <string name="music_controls_ok">确认：播放/暂停</string>
     <string name="music_controls_prev_next">上/下：上一首/下一首</string>
     <string name="music_controls_seek">左/右：快退/快进10秒</string>
     <string name="music_controls_back">返回：歌曲列表</string>
-    <string name="music_back_to_playlist">返回：歌单列表</string>
+    <string name="music_back_to_playlist">← 返回歌单列表</string>
     <string name="music_unknown_track">未知歌曲</string>
     <string name="music_play_failed">播放失败：%1$s</string>
 
