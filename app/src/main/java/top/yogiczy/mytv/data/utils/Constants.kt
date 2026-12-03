@@ -15,6 +15,14 @@ object Constants {
     const val APP_REPO = "https://gitee.com/southwind9984/android-tv"
 
     /**
+     * 远程配置地址（Gitee 仓库 raw 文件，用户可动态维护）。
+     * App 启动时拉取此文件，覆盖内置的 IPTV / EPG / 音乐默认地址。
+     * 拉取失败时静默回退到下方内置常量。
+     */
+    const val REMOTE_CONFIG_URL =
+        "https://gitee.com/southwind9984/android-tv/raw/main/mytv-config.json"
+
+    /**
      * IPTV源地址
      */
     const val IPTV_SOURCE_URL = "http://60.204.147.98:15002/api/live.m3u8"
@@ -30,6 +38,16 @@ object Constants {
     const val EPG_XML_URL = "http://60.204.147.98:15002/api/live.xml.gz"
 
     /**
+     * 音乐API地址（hntv-api 的 /api/music 代理层）
+     */
+    const val MUSIC_API_URL = "http://60.204.147.98:15002"
+
+    /**
+     * 音乐默认音质：standard/exhigh/lossless/hires
+     */
+    const val MUSIC_PLAY_LEVEL = "exhigh"
+
+    /**
      * 节目单刷新时间阈值（小时）
      */
     const val EPG_REFRESH_TIME_THRESHOLD = 2 // 不到2点不刷新
@@ -39,11 +57,6 @@ object Constants {
      */
     const val GIT_RELEASE_LATEST_URL =
         "https://gitee.com/api/v5/repos/southwind9984/android-tv/releases/latest"
-
-    /**
-     * GitHub加速代理地址
-     */
-    const val GITHUB_PROXY = "https://mirror.ghproxy.com/"
 
     /**
      * HTTP请求重试次数

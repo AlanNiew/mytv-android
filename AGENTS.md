@@ -1,99 +1,114 @@
 # AGENTS.md
 
-Workspace instructions for ZCode agents working on **mytv-android** (我的电视) — a native Android
-IPTV/video player app. Primary docs in repo: `README.md`, `CLAUDE.md`, `PROJECT_GUIDE.md`.
-Read those for product/UX detail; this file captures build/tooling facts and conventions that are
-easy to get wrong.
+Workspace instructions for OpenCode agents working on **mytv-android** (我的电视) — a native Android
+IPTV/video player app. Primary docs: `README.md`, `CLAUDE.md`, `PROJECT_GUIDE.md` (product/UX detail);
+this file captures build/tooling facts and conventions that are easy to get wrong. Style source of truth
+is `.editorconfig`.
 
 ## What this repo is
 
 Single-module Gradle Android app (Kotlin + Jetpack Compose) for Android 5.0+ (minSdk 21,
-compile/target 34). Supports Android TV (Leanback/D-Pad), mobile, and tablet form factors from one
-codebase. Built-in HTTP server on port `10481` serves a web UI for remote settings.
+compile/target 34). One codebase serves Android TV (Leanback/D-Pad), mobile, and tablet. Built-in HTTP
+server on port `10481` serves a web UI (`res/raw/index.html`) for remote settings.
 
-- Package root: `top.yogiczy.mytv` under `app/src/main/java/`
-- Namespace / applicationId: `top.yogiczy.mytv`
+- Package root / namespace / applicationId: `top.yogiczy.mytv`, source under `app/src/main/java/`.
+- Gradle wrapper pins **Gradle 8.11.1** (distribution URL points at a Tencent Cloud mirror), AGP
+  8.10.1, Kotlin 2.0.0, Compose compiler plugin, kotlinx.serialization plugin. JVM target `1.8`.
+- Gradle cache may be redirected to a local `.zcode/gradle-home/` via `GRADLE_USER_HOME` — leave it alone.
 
-## Modules — read this before assuming multi-module
+## Modules — read before assuming multi-module
 
-`settings.gradle.kts` includes **only `:app`**. The sibling directories `core/`, `mobile/`, `tv/`,
-`allinone/`, and `ijkplayer-java/` contain **only `build/` output** — they are NOT Gradle modules
-and have no source. Do not add them to `settings.gradle.kts` or try to import from them. All source
-lives under `app/`.
+`settings.gradle.kts` includes **only `:app`**. Sibling dirs `core/`, `mobile/`, `tv/`, `allinone/`,
+`ijkplayer-java/` contain **only stale `build/` output** — not Gradle modules, no source. Do not add
+them to `settings.gradle.kts` or import from them. All source lives under `app/`.
 
-## Build & tooling commands (verified)
+## Build & verification commands (verified)
 
-> CI (`.github/workflows/check.yml`) runs `testDebugUnitTest` → `lintDebug` → `assembleDebug`
-> on Zulu JDK 17, with a Gradle cache. There is **no ktlint plugin and no `ktlintCheck` task** —
-> use `.editorconfig` as the style source of truth (manual enforcement; lint handles the rest).
-> Unit tests run on JVM (no device needed) — pure parsers are safe to test under `src/test/`.
+CI (`.github/workflows/check.yml`, Zulu JDK 17) runs, in order: `./gradlew testDebugUnitTest` →
+`./gradlew lintDebug` → `./gradlew assembleDebug`. **JDK 17 required.** Unit tests run on JVM (no
+device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editorconfig` + `lintDebug`.
 
 ```bash
-./gradlew assembleDebug        # debug APK (what CI runs)
-./gradlew assembleRelease      # release APK (needs signing config)
-./gradlew bundleRelease        # AAB
-./gradlew installDebug         # install on connected device/emulator
+./gradlew assembleDebug                 # debug APK (what CI runs)
+./gradlew testDebugUnitTest             # all JVM unit tests
+./gradlew testDebugUnitTest --tests "top.yogiczy.mytv.data.repositories.iptv.parser.*"  # one package
+./gradlew lintDebug
+./gradlew assembleRelease               # release APK (needs signing config)
+./gradlew bundleRelease                 # AAB
+./gradlew installDebug                  # install on connected device/emulator
 ./gradlew clean
 ```
 
-- JDK **17** required (CI uses Zulu 17). Gradle wrapper is provided (`./gradlew` / `gradlew.bat`).
-- Version catalog: `gradle/libs.versions.toml`. AGP 8.10.1, Kotlin 2.0.0, Compose Compiler plugin.
-- NDK ABIs: `armeabi-v7a`, `arm64-v8a`, `x86_64`.
-- JVM target: `1.8` (set in `app/build.gradle.kts` `compileOptions`/`kotlinOptions`).
-
-### Release signing
-
-Release builds read signing from env vars first, then `key.properties` at repo root, falling back to
-`keystore.jks`. The `release.yml` workflow expects GitHub secrets `KEYSTORE_BASE64`,
-`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, `GIT_TOKEN`. Do not commit real keystore material.
+- Local `local.properties` sets `sdk.dir` to `D:\Programing\devEnvironment\Android\Sdk` (machine-specific,
+  gitignored).
+- `app/build.gradle.kts` sets `unitTests.isReturnDefaultValues = true` — unmocked `android.*` (e.g.
+  `Log`) returns defaults instead of throwing, so pure parsers are safe to unit-test.
+- Release: `isMinifyEnabled` + `isShrinkResources` on (R8 strips reflective/serialized APIs — add keep
+  rules to `app/proguard-rules.pro`). Signing resolution: env vars first (`KEYSTORE`,
+  `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`), then `key.properties`, then `keystore.jks`.
+  Version from `VERSION_CODE`/`VERSION_NAME` env (fallback 1 / "2.0.0"); CI release is triggered by tag
+  `v*.*.*` and injects version from the tag + GitHub run number. Never commit real keystore material.
 
 ## Entry points & navigation
 
-- `MyTVApplication.kt` — `Application` subclass.
-- `activities/MainActivity.kt` — inspects device type and routes to one of:
-  - `LeanbackActivity.kt` — Android TV (landscape, D-Pad/remote)
-  - `MobileActivity.kt` — phone (portrait, touch)
-  - `PadActivity.kt` — tablet (landscape, touch)
-- `BootReceiver.kt` — launch-on-boot.
+- `MyTVApplication.kt` — `Application`; `AppGlobal.kt`, `UnsafeTrustManager.kt` at package root.
+- `activities/MainActivity.kt` detects device type → `LeanbackActivity` (TV, landscape, D-Pad),
+  `MobileActivity` (phone, portrait), or `PadActivity` (tablet, landscape). `LeanbackActivity` is the
+  launcher/LEANBACK_LAUNCHER entry. `BootReceiver.kt` handles boot autostart.
+- `ui/LeanbackApp.kt` is the top-level Compose host.
 
-## Architecture (MVVM)
+## Architecture (MVVM, manual DI — no Hilt)
 
-- **data/entities** — domain models (Iptv, Epg, …).
-- **data/repositories** — data access. Subpackages: `iptv/` (+ `iptv/parser`), `epg/` (+ `epg/fetcher`), `git/` (+ `git/parser`).
-- **data/utils/Constants.kt** — default source URLs and app constants.
-- **ui/screens/leanback/** — TV UI: `main/`, `panel/`, `classicpanel/`, `quickpanel/`, `settings/`, `video/`, `monitor/`, `toast/`, `update/`. Each has a `components/` subpackage.
-- **ui/theme/** — `LeanbackTheme`, `MobileTheme`, `PadTheme`.
-- **ui/utils/SP.kt** — `SharedPreferences` wrapper for user config.
-- **ui/utils/HttpServer.kt** — embedded web server (`SERVER_PORT = 10481`) for remote settings.
-- Data flow: Repository → ViewModel (`StateFlow`) → Compose `collectAsState()`.
+- `data/entities` — models (Iptv, Epg, MusicPlaylist, MusicTrack, …).
+- `data/repositories` — `iptv/` (+`iptv/parser`: M3U/TVBox/Default), `epg/` (+`epg/fetcher`, pure-Kotlin
+  `EpgXmlParser`/`EpgTimeParser`), `git/` (+`git/parser`: Gitee only — update channel is Gitee, GitHub
+  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (hntv-api `/api/music`
+  proxy), `config/` (`RemoteConfigRepository` + `RemoteConfig`: fetches Gitee-hosted JSON), `FileCacheRepository`.
+  `data/utils/Constants.kt` — default source URLs/constants.
+- `ui/screens/leanback/` — `main/`, `panel/`, `classicpanel/`, `quickpanel/`, `settings/`, `video/`,
+  `music/`, `monitor/`, `toast/`, `update/`, each with a `components/` subpackage. `ui/theme/` has
+  `LeanbackTheme`/`MobileTheme`/`PadTheme`. `ui/utils/SP.kt` wraps SharedPreferences;
+  `ui/utils/HttpServer.kt` hosts the remote settings web UI (`SERVER_PORT = 10481`).
+- Data flow: Repository → ViewModel (`StateFlow`) → Compose `collectAsState()`; UI events call back into
+  ViewModel. Expose state as `StateFlow`/`Flow`.
 
-### Key conventions & rules
+### Hard-won conventions (verify before changing)
 
-- **HTTP client is centralized.** Always obtain `OkHttpClient` from
-  `data/OkHttpClientProvider.kt` (`OkHttpClientProvider.client`). Do not construct ad-hoc
-  `OkHttpClient` instances in repositories/fetchers. (Established in commit ca0cfcc.)
-- **Serialization**: use `kotlinx.serialization` (`@Serializable`) — the `kotlin.serialization`
-  plugin is applied. Do not introduce Gson/Moshi without reason.
-- **State**: expose via `StateFlow`/`Flow`; collect in Compose with `collectAsState()`/`collectAsStateWithLifecycle()`.
-- **Dependencies are NOT injected via Hilt** — DI is manual. Match existing manual construction patterns.
-- **Player**: Media3 ExoPlayer in `ui/screens/leanback/video/player/Media3VideoPlayer.kt`; supports HLS and RTSP. Multi-line auto-switch + retry on failure is a core behavior — preserve it.
-- **TV focus/D-Pad**: all interactive UI must remain navigable with a remote (focusable, OK-key handling). Do not break D-Pad navigation when touching leanback components.
-- **Coding style** (`.editorconfig`): 4-space indent, LF line endings, UTF-8, trim trailing
-  whitespace, final newline. Markdown is exempt from trailing-whitespace trimming.
+- **Centralized HTTP client:** always use `data/OkHttpClientProvider.kt` (`OkHttpClientProvider.client`,
+  15s connect / 30s read-write). Do not construct ad-hoc `OkHttpClient` instances in repositories/fetchers.
+- **Serialization:** kotlinx.serialization (`@Serializable`); the plugin is applied. Don't add Gson/Moshi.
+- **Player:** Media3 ExoPlayer in `ui/screens/leanback/video/player/Media3VideoPlayer.kt`; HLS + RTSP.
+  Multi-line auto-switch + retry-on-failure is core — preserve it. `setWakeMode(C.WAKE_MODE_NETWORK)`
+  requires `android.permission.WAKE_LOCK` in `AndroidManifest.xml`; `ManifestWakeLockPermissionTest`
+  guards this invariant — if you touch wake mode/manifest, run that test.
+- **Music player:** separate audio-only ExoPlayer in `ui/screens/leanback/music/MusicPlayerState.kt`,
+  owned by `MainContent` so playback survives closing the music screen. `MusicRepository` fetches play
+  URLs from hntv-api `/api/music/play` per song (NetEase CDN links expire — never cache/reuse). Auto-
+  advance and skip-on-error across the playlist; `failSkipCount` guards against infinite skip loops.
+- **Dynamic source URLs:** defaults are overridable by a Gitee-hosted JSON file
+  (`Constants.REMOTE_CONFIG_URL`, template `mytv-config.json` at repo root). `MyTVApplication.onCreate`
+  fetches it in a background `appScope` coroutine and calls `SP.applyRemoteConfig(...)`; failures fall
+  back to `Constants` silently. Resolution priority in `ui/utils/SP.kt`: non-blank user-set value (remote
+  settings page / `SP.*Url` setter; blank means "unset") > remote config > built-in `Constants` value.
+  When adding a new dynamically configurable URL, add it to `RemoteConfig`, `SP.RemoteOverrides`,
+  `applyRemoteConfig`, the three `SP` getters/setters, and `AllSettings` + web UI if remote-settable.
+- **TV focus/D-Pad:** every interactive element must stay remote-navigable (focusable, OK-key handling).
+- **Coding style (`.editorconfig`):** 4-space indent, LF, UTF-8, trim trailing whitespace, final newline;
+  Markdown exempt from trailing-whitespace trimming. YAML uses 2-space indent.
 
 ## Sensitive areas — read before changing
 
-- `app/build.gradle.kts` — signing config and build types; release minify + resource shrinking are on.
-- `app/proguard-rules.pro` — currently near-empty defaults. Adding keep rules here is required when
-  introducing reflective/serialized APIs that R8 would otherwise strip.
-- `data/repositories/iptv/parser` and `git/parser` — subscription source parsing (M3U / TVBox). A bad
-  parser can crash on unknown formats (see CHANGELOG 1.4.0 fix).
-- `ui/utils/HttpServer.kt` + `res/raw/index.html` — the remote settings web UI; `index.html` references
-  `jsdelivr` CDN (note in README).
-
-## Things that differ from `CLAUDE.md`
-
-- `ktlintCheck` / `ktlintFormat` are **not** registered tasks here. Don't instruct agents to run them;
-  the CLAUDE.md "代码检查和测试" section has been corrected to use `lintDebug` + `testDebugUnitTest`.
-- Version is controlled by git tags (`v*.*.*`); `versionCode`/`versionName` in `defaultConfig` are
-  placeholders (1 / "1.0"). The release workflow derives the version from the tag.
+- `app/build.gradle.kts` — signing/minify/shrink, SDK/target/NDK ABIs (`armeabi-v7a`, `arm64-v8a`,
+  `x86_64`), version injection.
+- `app/proguard-rules.pro` — near-empty; add keep rules for reflective/serialized APIs R8 would strip.
+- `data/repositories/iptv/parser` and `git/parser` — subscription-source parsing; a bad parser can crash
+  on unknown formats (CHANGELOG 1.4.0 fix).
+- `app/src/main/AndroidManifest.xml` — WAKE_LOCK permission (flaky startup crash regression), activity
+  exports/intent-filters, FileProvider.
+- `ui/utils/HttpServer.kt` + `res/raw/index.html` — remote settings UI. The web assets are bundled locally
+  (`res/raw/index_css.css`, `index_js.js`) — no external CDN needed; README's jsdelivr note is stale.
+  `AllSettings` (GET/POST `/api/settings`) is `@Serializable` — any new field must be added to both the
+  data class and `index.html`'s form, and the POST handler must call the `SP` setter so the `*_USER_SET`
+  flag is written.
+- User-visible strings live in `res/values/strings.xml` (i18n extraction done in commit 7e07f45) — add new
+  UI text there rather than hardcoding.

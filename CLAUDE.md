@@ -181,7 +181,7 @@ app/src/main/java/top/yogiczy/mytv/
 
 ## 版本信息
 
-- **当前版本**: 由 git tag(`v*.*.*`)控制,见 `release.yml` 工作流;`defaultConfig` 中的 `versionName` 仅为占位符
+- **当前版本**: 正式发布由 git tag(`v*.*.*`)控制,见 `release.yml` 工作流;`defaultConfig` 中的 `versionName` 为本地构建回退值(当前 `2.0.0`)
 - **编译 SDK**: 34 (Android 14)
 - **目标 SDK**: 34
 - **最低 SDK**: 21 (Android 5.0)

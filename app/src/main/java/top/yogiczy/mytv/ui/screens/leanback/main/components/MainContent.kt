@@ -3,11 +3,16 @@ package top.yogiczy.mytv.ui.screens.leanback.main.components
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -30,9 +35,14 @@ import top.yogiczy.mytv.data.entities.EpgList.Companion.currentProgrammes
 import top.yogiczy.mytv.data.entities.IptvGroupList
 import top.yogiczy.mytv.data.entities.IptvGroupList.Companion.iptvIdx
 import top.yogiczy.mytv.data.entities.IptvGroupList.Companion.iptvList
+import top.yogiczy.mytv.ui.rememberLeanbackChildPadding
 import top.yogiczy.mytv.ui.screens.leanback.classicpanel.LeanbackClassicPanelScreen
 import top.yogiczy.mytv.ui.screens.leanback.components.LeanbackVisible
 import top.yogiczy.mytv.ui.screens.leanback.monitor.LeanbackMonitorScreen
+import top.yogiczy.mytv.ui.screens.leanback.music.LeanbackMusicScreen
+import top.yogiczy.mytv.ui.screens.leanback.music.MusicPlayerState
+import top.yogiczy.mytv.ui.screens.leanback.music.components.LeanbackMusicNowPlayingBar
+import top.yogiczy.mytv.ui.screens.leanback.music.rememberLeanbackMusicPlayerState
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelChannelNoSelectScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelDateTimeScreen
 import top.yogiczy.mytv.ui.screens.leanback.panel.LeanbackPanelScreen
@@ -77,6 +87,23 @@ fun LeanbackMainContent(
         iptvGroupList = iptvGroupList,
     )
 
+    // 音乐播放器状态：主界面持有，退出音乐界面仍可后台继续播放
+    val musicPlayerState = rememberLeanbackMusicPlayerState()
+
+    // 音乐界面内部返回键处理：返回 true=内部消费，false=主界面应退出音乐
+    var musicBackHandler by remember { mutableStateOf<() -> Boolean>({ false }) }
+
+    // 进入音乐界面暂停视频；退出时若音乐仍在播放则视频保持暂停（避免双音源）
+    LaunchedEffect(mainContentState.isMusicVisible) {
+        if (mainContentState.isMusicVisible) {
+            videoPlayerState.pause()
+        } else {
+            if (!musicPlayerState.isPlaying) {
+                videoPlayerState.play()
+            }
+        }
+    }
+
     // 预取提示文案(回调 lambda 非 @Composable,不能直接调用 stringResource)
     val toastFavoriteRemovedFormat = stringResource(R.string.toast_favorite_removed)
     val toastFavoriteAddedFormat = stringResource(R.string.toast_favorite_added)
@@ -110,7 +137,12 @@ fun LeanbackMainContent(
     LeanbackBackPressHandledArea(
         modifier = modifier,
         onBackPressed = {
-            if (mainContentState.isPanelVisible) mainContentState.isPanelVisible = false
+            if (mainContentState.isMusicVisible) {
+                // 音乐界面内部先处理返回（播放页->歌曲列表->歌单列表）；未消费则退出音乐
+                if (!musicBackHandler()) {
+                    mainContentState.isMusicVisible = false
+                }
+            } else if (mainContentState.isPanelVisible) mainContentState.isPanelVisible = false
             else if (mainContentState.isSettingsVisible) mainContentState.isSettingsVisible = false
             else if (mainContentState.isQuickPanelVisible) mainContentState.isQuickPanelVisible =
                 false
@@ -315,6 +347,10 @@ fun LeanbackMainContent(
                     }
                     LeanbackToastState.I.showToast(toastCacheClearedText)
                 },
+                onMusic = {
+                    mainContentState.isQuickPanelVisible = false
+                    mainContentState.isMusicVisible = true
+                },
                 onMoreSettings = { mainContentState.isSettingsVisible = true },
                 onClose = { mainContentState.isQuickPanelVisible = false },
             )
@@ -329,6 +365,33 @@ fun LeanbackMainContent(
         }
 
         LeanbackUpdateScreen()
+
+        // 音乐界面（全屏覆盖层，播放器状态由主界面持有）
+        LeanbackVisible({ mainContentState.isMusicVisible }) {
+            LeanbackMusicScreen(
+                playerState = musicPlayerState,
+                registerBackHandler = { musicBackHandler = it },
+            )
+        }
+
+        // 主界面右下角"正在播放"迷你条（音乐在播且不在音乐界面时显示）
+        LeanbackVisible({
+            musicPlayerState.currentTrack != null
+                    && !mainContentState.isMusicVisible
+                    && !mainContentState.isQuickPanelVisible
+                    && !mainContentState.isSettingsVisible
+                    && !mainContentState.isPanelVisible
+        }) {
+            LeanbackMusicNowPlayingBar(
+                playerState = musicPlayerState,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = rememberLeanbackChildPadding().end,
+                        bottom = rememberLeanbackChildPadding().bottom,
+                    ),
+            )
+        }
     }
 }
 

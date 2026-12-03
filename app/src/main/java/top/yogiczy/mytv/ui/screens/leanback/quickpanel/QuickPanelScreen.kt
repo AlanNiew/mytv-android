@@ -56,6 +56,7 @@ fun LeanbackQuickPanelScreen(
     onChangeVideoPlayerAspectRatio: (Float) -> Unit = {},
     onIptvUrlIdxChange: (Int) -> Unit = {},
     onClearCache: () -> Unit = {},
+    onMusic: () -> Unit = {},
     onMoreSettings: () -> Unit = {},
     onClose: () -> Unit = {},
     autoCloseState: PanelAutoCloseState = rememberPanelAutoCloseState(
@@ -120,6 +121,11 @@ fun LeanbackQuickPanelScreen(
                     LeanbackQuickPanelButton(
                         titleProvider = { context.getString(R.string.quick_panel_clear_cache) },
                         onSelect = onClearCache,
+                    )
+
+                    LeanbackQuickPanelButton(
+                        titleProvider = { context.getString(R.string.quick_panel_music) },
+                        onSelect = onMusic,
                     )
 
                     LeanbackQuickPanelActionVideoAspectRatio(

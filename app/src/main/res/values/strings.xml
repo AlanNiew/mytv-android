@@ -44,6 +44,22 @@
     <string name="quick_panel_switch_channel">短按切换线路</string>
     <string name="quick_panel_channel">线路%1$d</string>
     <string name="quick_panel_checked">checked</string>
+    <string name="quick_panel_music">音乐</string>
+
+    <!-- 音乐 -->
+    <string name="music_title">音乐</string>
+    <string name="music_playlists_empty">暂无歌单，请在管理后台添加</string>
+    <string name="music_tracks_empty">歌单暂无歌曲</string>
+    <string name="music_loading_failed">加载失败，请检查网络连接</string>
+    <string name="music_track_count">%1$d首</string>
+    <string name="music_now_playing">♪ %1$s</string>
+    <string name="music_controls_ok">确认：播放/暂停</string>
+    <string name="music_controls_prev_next">上/下：上一首/下一首</string>
+    <string name="music_controls_seek">左/右：快退/快进10秒</string>
+    <string name="music_controls_back">返回：歌曲列表</string>
+    <string name="music_back_to_playlist">返回：歌单列表</string>
+    <string name="music_unknown_track">未知歌曲</string>
+    <string name="music_play_failed">播放失败：%1$s</string>
 
     <!-- 视频播放 -->
     <string name="video_play_failed">播放失败</string>

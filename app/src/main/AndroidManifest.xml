@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- ExoPlayer setWakeMode(WAKE_MODE_NETWORK) 运行时必需,缺失会导致启动 SecurityException 闪退(见 ManifestWakeLockPermissionTest) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name=".MyTVApplication"

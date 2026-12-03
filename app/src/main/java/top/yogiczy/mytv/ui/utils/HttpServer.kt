@@ -143,6 +143,7 @@ object HttpServer : Loggable() {
                         appRepo = Constants.APP_REPO,
                         iptvSourceUrl = SP.iptvSourceUrl,
                         epgXmlUrl = SP.epgXmlUrl,
+                        musicApiUrl = SP.musicApiUrl,
                         videoPlayerUserAgent = SP.videoPlayerUserAgent,
                         logHistory = Logger.history,
                     )
@@ -160,6 +161,7 @@ object HttpServer : Loggable() {
         val body = request.getBody<JSONObjectBody>().get()
         val iptvSourceUrl = body.get("iptvSourceUrl").toString()
         val epgXmlUrl = body.get("epgXmlUrl").toString()
+        val musicApiUrl = body.get("musicApiUrl").toString()
         val videoPlayerUserAgent = body.get("videoPlayerUserAgent").toString()
 
         if (SP.iptvSourceUrl != iptvSourceUrl) {
@@ -170,6 +172,12 @@ object HttpServer : Loggable() {
         if (SP.epgXmlUrl != epgXmlUrl) {
             SP.epgXmlUrl = epgXmlUrl
             EpgRepository().clearCache()
+        }
+
+        // 音乐 API 地址：比较后再写，避免网页回传当前生效的远程值时被固化为用户自定义值；
+        // 显式提交不同值（含空串）才覆盖动态配置，空串即恢复动态配置。
+        if (SP.musicApiUrl != musicApiUrl) {
+            SP.musicApiUrl = musicApiUrl
         }
 
         SP.videoPlayerUserAgent = videoPlayerUserAgent
@@ -274,6 +282,7 @@ private data class AllSettings(
     val appRepo: String,
     val iptvSourceUrl: String,
     val epgXmlUrl: String,
+    val musicApiUrl: String,
     val videoPlayerUserAgent: String,
 
     val logHistory: List<Logger.HistoryItem>,

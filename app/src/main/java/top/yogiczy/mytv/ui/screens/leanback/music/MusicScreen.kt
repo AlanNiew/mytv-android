@@ -1,0 +1,646 @@
+package top.yogiczy.mytv.ui.screens.leanback.music
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.foundation.lazy.list.TvLazyColumn
+import androidx.tv.foundation.lazy.list.TvLazyRow
+import androidx.tv.foundation.lazy.list.items
+import androidx.tv.foundation.lazy.list.itemsIndexed
+import androidx.tv.foundation.lazy.list.rememberTvLazyListState
+import kotlinx.coroutines.launch
+import top.yogiczy.mytv.R
+import top.yogiczy.mytv.data.entities.MusicPlaylist
+import top.yogiczy.mytv.data.entities.MusicTrack
+import top.yogiczy.mytv.data.repositories.music.MusicRepository
+import top.yogiczy.mytv.ui.rememberLeanbackChildPadding
+import top.yogiczy.mytv.ui.screens.leanback.music.components.MusicAsyncImage
+import top.yogiczy.mytv.ui.utils.SP
+import top.yogiczy.mytv.ui.utils.handleLeanbackKeyEvents
+import java.util.Locale
+import kotlin.math.max
+
+/** 音乐界面内部页面 */
+private enum class MusicPage { PLAYLISTS, TRACKS, PLAYER }
+
+/**
+ * 音乐界面（独立模块，复用主界面持有的 MusicPlayerState）
+ *
+ * 交互（TV 遥控器）：
+ * - 歌单列表：左右切换歌单，OK 进入歌曲列表
+ * - 歌曲列表：上下选择歌曲，OK 播放，正在播放的歌曲高亮
+ * - 播放页：OK 播放/暂停，上/下切歌，左/右快退/快进10秒，返回回歌曲列表
+ *
+ * @param registerBackHandler 向主界面注册"返回键"处理回调：
+ *        返回 true = 内部消费（返回上一级）；返回 false = 未消费（主界面应退出音乐）
+ */
+@Composable
+fun LeanbackMusicScreen(
+    playerState: MusicPlayerState,
+    registerBackHandler: (() -> Boolean) -> Unit,
+) {
+    val repository = remember { MusicRepository() }
+    val coroutineScope = rememberCoroutineScope()
+    val childPadding = rememberLeanbackChildPadding()
+
+    var page by remember { mutableStateOf(MusicPage.PLAYLISTS) }
+    var playlists by remember { mutableStateOf<List<MusicPlaylist>>(emptyList()) }
+    var playlistsLoading by remember { mutableStateOf(true) }
+    var playlistsError by remember { mutableStateOf<String?>(null) }
+    var currentPlaylist by remember { mutableStateOf<MusicPlaylist?>(null) }
+    var tracks by remember { mutableStateOf<List<MusicTrack>>(emptyList()) }
+    var tracksLoading by remember { mutableStateOf(false) }
+    var tracksError by remember { mutableStateOf<String?>(null) }
+
+    // 首次进入加载歌单列表
+    LaunchedEffect(Unit) {
+        playlistsLoading = true
+        playlistsError = null
+        try {
+            playlists = repository.getPlaylists(SP.musicApiUrl)
+        } catch (ex: Exception) {
+            playlistsError = ex.message
+        }
+        playlistsLoading = false
+    }
+
+    fun openPlaylist(playlist: MusicPlaylist) {
+        currentPlaylist = playlist
+        SP.musicLastPlaylistId = playlist.id
+        page = MusicPage.TRACKS
+        tracksLoading = true
+        tracksError = null
+        coroutineScope.launch {
+            try {
+                val detail = repository.getPlaylistDetail(SP.musicApiUrl, playlist.id)
+                tracks = detail.tracks
+            } catch (ex: Exception) {
+                tracksError = ex.message
+            }
+            tracksLoading = false
+        }
+    }
+
+    fun startPlay(startIndex: Int) {
+        if (tracks.isEmpty()) return
+        playerState.playTracks(tracks, startIndex)
+        page = MusicPage.PLAYER
+    }
+
+    // 向主界面注册返回键处理：播放页->歌曲列表->歌单列表->(不消费，退出音乐)
+    LaunchedEffect(page) {
+        registerBackHandler {
+            when (page) {
+                MusicPage.PLAYER -> {
+                    page = MusicPage.TRACKS
+                    true
+                }
+
+                MusicPage.TRACKS -> {
+                    page = MusicPage.PLAYLISTS
+                    true
+                }
+
+                MusicPage.PLAYLISTS -> false
+            }
+        }
+    }
+
+    val focusRequester = remember { FocusRequester() }
+    // 播放页无列表 item，需把焦点给根容器接收按键；列表页由 TvLazy 列表自动聚焦 item
+    LaunchedEffect(page) {
+        if (page == MusicPage.PLAYER) focusRequester.requestFocus()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .focusRequester(focusRequester)
+            .focusable(),
+    ) {
+        when (page) {
+            MusicPage.PLAYLISTS -> MusicPlaylistList(
+                playlists = playlists,
+                loading = playlistsLoading,
+                error = playlistsError,
+                onPlaylistSelected = { openPlaylist(it) },
+            )
+
+            MusicPage.TRACKS -> MusicTrackList(
+                playlist = currentPlaylist,
+                tracks = tracks,
+                loading = tracksLoading,
+                error = tracksError,
+                currentTrackIndex = { playerState.currentIndex },
+                isCurrentList = { playerState.tracks == tracks },
+                onTrackSelected = { startPlay(it) },
+                onBack = { page = MusicPage.PLAYLISTS },
+            )
+
+            MusicPage.PLAYER -> MusicPlayerPage(
+                playerState = playerState,
+                modifier = Modifier.padding(
+                    start = childPadding.start,
+                    top = childPadding.top,
+                    end = childPadding.end,
+                    bottom = childPadding.bottom,
+                ),
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 歌单列表
+
+@Composable
+private fun MusicPlaylistList(
+    playlists: List<MusicPlaylist>,
+    loading: Boolean,
+    error: String?,
+    onPlaylistSelected: (MusicPlaylist) -> Unit,
+) {
+    val childPadding = rememberLeanbackChildPadding()
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Text(
+            text = stringResource(R.string.music_title),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(
+                start = childPadding.start,
+                top = childPadding.top,
+            ),
+        )
+
+        when {
+            loading -> MusicLoadingHint()
+
+            error != null -> MusicErrorHint(error)
+
+            playlists.isEmpty() -> Text(
+                text = stringResource(R.string.music_playlists_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = childPadding.start, vertical = 48.dp),
+            )
+
+            else -> TvLazyRow(
+                state = rememberTvLazyListState(),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = PaddingValues(
+                    start = childPadding.start,
+                    top = 24.dp,
+                    end = childPadding.end,
+                    bottom = childPadding.bottom,
+                ),
+            ) {
+                itemsIndexed(playlists) { index, playlist ->
+                    MusicPlaylistItem(
+                        playlist = playlist,
+                        initialFocused = index == 0,
+                        onSelected = { onPlaylistSelected(playlist) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicPlaylistItem(
+    playlist: MusicPlaylist,
+    initialFocused: Boolean = false,
+    onSelected: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        if (initialFocused) focusRequester.requestFocus()
+    }
+
+    Column(
+        modifier = Modifier
+            .width(220.dp)
+            .focusable()
+            .focusRequester(focusRequester)
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .handleLeanbackKeyEvents(
+                onSelect = {
+                    if (focused) onSelected() else focusRequester.requestFocus()
+                },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        MusicAsyncImage(
+            url = playlist.coverUrl,
+            contentDescription = playlist.name,
+            modifier = Modifier
+                .width(220.dp)
+                .aspectRatio(1f)
+                .then(
+                    if (focused) Modifier.border(
+                        width = 3.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(12.dp),
+                    ) else Modifier
+                ),
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Text(
+            text = playlist.name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (focused) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onBackground,
+        )
+
+        if (playlist.trackCount > 0) {
+            Text(
+                text = stringResource(R.string.music_track_count, playlist.trackCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 歌曲列表
+
+@Composable
+private fun MusicTrackList(
+    playlist: MusicPlaylist?,
+    tracks: List<MusicTrack>,
+    loading: Boolean,
+    error: String?,
+    currentTrackIndex: () -> Int,
+    isCurrentList: () -> Boolean,
+    onTrackSelected: (Int) -> Unit,
+    onBack: () -> Unit,
+) {
+    val childPadding = rememberLeanbackChildPadding()
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Text(
+            text = playlist?.name ?: "",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(
+                start = childPadding.start,
+                top = childPadding.top,
+                end = childPadding.end,
+            ),
+        )
+
+        Text(
+            text = stringResource(R.string.music_back_to_playlist),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = childPadding.start, top = 4.dp),
+        )
+
+        when {
+            loading -> MusicLoadingHint()
+
+            error != null -> MusicErrorHint(error)
+
+            tracks.isEmpty() -> Text(
+                text = stringResource(R.string.music_tracks_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = childPadding.start, vertical = 48.dp),
+            )
+
+            else -> TvLazyColumn(
+                state = rememberTvLazyListState(max(0, currentTrackIndex())),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(
+                    top = 16.dp,
+                    bottom = childPadding.bottom,
+                    start = childPadding.start,
+                    end = childPadding.end,
+                ),
+            ) {
+                itemsIndexed(tracks) { index, track ->
+                    MusicTrackItem(
+                        index = index,
+                        track = track,
+                        playing = isCurrentList() && index == currentTrackIndex(),
+                        initialFocused = if (isCurrentList() && currentTrackIndex() >= 0) {
+                            index == currentTrackIndex()
+                        } else {
+                            index == 0
+                        },
+                        onSelected = { onTrackSelected(index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MusicTrackItem(
+    index: Int,
+    track: MusicTrack,
+    playing: Boolean,
+    initialFocused: Boolean = false,
+    onSelected: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        if (initialFocused) focusRequester.requestFocus()
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (focused || playing) Modifier.background(
+                    color = if (focused) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(8.dp),
+                ) else Modifier
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .focusable()
+            .focusRequester(focusRequester)
+            .onFocusChanged { focused = it.isFocused || it.hasFocus }
+            .handleLeanbackKeyEvents(
+                onSelect = {
+                    if (focused) onSelected() else focusRequester.requestFocus()
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (playing) "♪" else "${index + 1}".padStart(2, '0'),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (playing) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(44.dp),
+        )
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = track.name,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (focused) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onBackground,
+            )
+
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (track.duration > 0) {
+            Text(
+                text = formatDuration(track.duration),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 播放页
+
+@Composable
+private fun MusicPlayerPage(
+    playerState: MusicPlayerState,
+    modifier: Modifier = Modifier,
+) {
+    val track = playerState.currentTrack
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .focusable()
+            .handleLeanbackKeyEvents(
+                onSelect = { playerState.togglePlayPause() },
+                onUp = { playerState.playPrev() },
+                onDown = { playerState.playNext() },
+                onLeft = { playerState.seekTo(playerState.position - 10_000) },
+                onRight = { playerState.seekTo(playerState.position + 10_000) },
+            ),
+    ) {
+        if (track == null) {
+            MusicErrorHint(playerState.error ?: stringResource(R.string.music_tracks_empty))
+            return@Box
+        }
+
+        Row(
+            modifier = Modifier.align(Alignment.Center),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(48.dp),
+        ) {
+            MusicAsyncImage(
+                url = track.coverUrl,
+                contentDescription = track.name,
+                modifier = Modifier
+                    .width(380.dp)
+                    .aspectRatio(1f),
+            )
+
+            Column(
+                modifier = Modifier.width(520.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = track.name,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Text(
+                    text = buildString {
+                        append(track.artist)
+                        if (track.album.isNotBlank()) {
+                            append(" · ")
+                            append(track.album)
+                        }
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Icon(
+                        imageVector = if (playerState.isPlaying) Icons.Default.Pause
+                        else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(40.dp),
+                    )
+
+                    LinearProgressIndicator(
+                        progress = {
+                            if (playerState.duration > 0) {
+                                (playerState.position.toFloat() / playerState.duration).coerceIn(0f, 1f)
+                            } else 0f
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    Text(
+                        text = "${formatMillis(playerState.position)} / ${formatMillis(playerState.duration)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                if (playerState.error != null) {
+                    Text(
+                        text = playerState.error ?: "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.music_controls_ok),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.music_controls_prev_next),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.music_controls_seek),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.music_controls_back),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 通用
+
+@Composable
+private fun MusicLoadingHint() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(
+            text = stringResource(R.string.common_loading),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun MusicErrorHint(message: String?) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = stringResource(R.string.music_loading_failed),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            if (!message.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** 秒 -> mm:ss */
+private fun formatDuration(seconds: Double): String {
+    val totalSeconds = seconds.toInt()
+    val m = totalSeconds / 60
+    val s = totalSeconds % 60
+    return String.format(Locale.getDefault(), "%02d:%02d", m, s)
+}
+
+/** 毫秒 -> mm:ss */
+private fun formatMillis(millis: Long): String {
+    val totalSeconds = (millis / 1000).coerceAtLeast(0)
+    val m = totalSeconds / 60
+    val s = totalSeconds % 60
+    return String.format(Locale.getDefault(), "%02d:%02d", m, s)
+}

@@ -62,6 +62,13 @@ class LeanbackMainContentState(
             _isQuickPanelVisible = value
         }
 
+    private var _isMusicVisible by mutableStateOf(false)
+    var isMusicVisible
+        get() = _isMusicVisible
+        set(value) {
+            _isMusicVisible = value
+        }
+
     /** 断流重试标记:记录上次断流重试的 URL,同一 URL 断流两次则切换下一线路 */
     private var cutoffRetryUrl: String? = null
 

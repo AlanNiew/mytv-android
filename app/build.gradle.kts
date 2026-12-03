@@ -14,12 +14,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
-// 版本号支持由 CI 环境变量注入(见 release.yml),本地构建回退占位符
+// 版本号支持由 CI 环境变量注入(见 release.yml),本地构建回退到当前正式版本
 val versionCodeValue = (System.getenv("VERSION_CODE")
     ?: keystoreProperties.getProperty("versionCode"))?.toIntOrNull() ?: 1
 val versionNameValue = System.getenv("VERSION_NAME")
     ?: keystoreProperties.getProperty("versionName")
-    ?: "1.0"
+    ?: "2.0.0"
 
 android {
     namespace = "top.yogiczy.mytv"

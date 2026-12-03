@@ -13,12 +13,38 @@ object SP {
     private const val SP_MODE = Context.MODE_PRIVATE
     private lateinit var sp: SharedPreferences
 
+    /**
+     * 远程配置动态覆盖值（启动拉取成功后写入，仅当次进程有效）。
+     * 优先级：用户在远程设置页显式设置 > 远程配置 > 内置常量。
+     */
+    @Volatile
+    private var remoteOverrides: RemoteOverrides = RemoteOverrides()
+
     fun getInstance(context: Context): SharedPreferences =
         context.getSharedPreferences(SP_NAME, SP_MODE)
 
     fun init(context: Context) {
         sp = getInstance(context)
     }
+
+    /** 由启动流程调用：把 Gitee 远程配置的覆盖值注入内存（不持久化） */
+    fun applyRemoteConfig(
+        musicApiUrl: String?,
+        iptvSourceUrl: String?,
+        epgXmlUrl: String?,
+    ) {
+        remoteOverrides = RemoteOverrides(
+            musicApiUrl = musicApiUrl?.takeIf { it.isNotBlank() },
+            iptvSourceUrl = iptvSourceUrl?.takeIf { it.isNotBlank() },
+            epgXmlUrl = epgXmlUrl?.takeIf { it.isNotBlank() },
+        )
+    }
+
+    private data class RemoteOverrides(
+        val musicApiUrl: String? = null,
+        val iptvSourceUrl: String? = null,
+        val epgXmlUrl: String? = null,
+    )
 
     enum class KEY {
         /** ==================== 应用 ==================== */
@@ -81,6 +107,16 @@ object SP {
 
         /** 直播源频道收藏列表 */
         IPTV_CHANNEL_FAVORITE_LIST,
+
+        /** ==================== 音乐 ==================== */
+        /** 音乐API地址 */
+        MUSIC_API_URL,
+
+        /** 音乐播放音质 */
+        MUSIC_PLAY_LEVEL,
+
+        /** 上一次进入的歌单ID */
+        MUSIC_LAST_PLAYLIST_ID,
 
         /** ==================== 节目单 ==================== */
         /** 启用节目单 */
@@ -201,10 +237,11 @@ object SP {
         get() = sp.getBoolean(KEY.IPTV_SOURCE_SIMPLIFY.name, false)
         set(value) = sp.edit().putBoolean(KEY.IPTV_SOURCE_SIMPLIFY.name, value).apply()
 
-    /** 直播源 url */
+    /** 直播源 url（用户显式设置 > 远程配置 > 内置常量）；空字符串视作未设置 */
     var iptvSourceUrl: String
-        get() = (sp.getString(KEY.IPTV_SOURCE_URL.name, "")
-            ?: "").ifBlank { Constants.IPTV_SOURCE_URL }
+        get() = (sp.getString(KEY.IPTV_SOURCE_URL.name, "") ?: "").ifBlank {
+            remoteOverrides.iptvSourceUrl ?: Constants.IPTV_SOURCE_URL
+        }
         set(value) = sp.edit().putString(KEY.IPTV_SOURCE_URL.name, value).apply()
 
     /** 直播源缓存时间（毫秒） */
@@ -243,15 +280,37 @@ object SP {
         get() = sp.getStringSet(KEY.IPTV_CHANNEL_FAVORITE_LIST.name, emptySet()) ?: emptySet()
         set(value) = sp.edit().putStringSet(KEY.IPTV_CHANNEL_FAVORITE_LIST.name, value).apply()
 
+    /** ==================== 音乐 ==================== */
+    /** 音乐API地址（用户显式设置 > 远程配置 > 内置常量）；空字符串视作未设置 */
+    var musicApiUrl: String
+        get() = (sp.getString(KEY.MUSIC_API_URL.name, "") ?: "").ifBlank {
+            remoteOverrides.musicApiUrl ?: Constants.MUSIC_API_URL
+        }
+        set(value) = sp.edit().putString(KEY.MUSIC_API_URL.name, value).apply()
+
+    /** 音乐播放音质 */
+    var musicPlayLevel: String
+        get() = (sp.getString(KEY.MUSIC_PLAY_LEVEL.name, "") ?: "").ifBlank {
+            Constants.MUSIC_PLAY_LEVEL
+        }
+        set(value) = sp.edit().putString(KEY.MUSIC_PLAY_LEVEL.name, value).apply()
+
+    /** 上一次进入的歌单ID */
+    var musicLastPlaylistId: String
+        get() = sp.getString(KEY.MUSIC_LAST_PLAYLIST_ID.name, "") ?: ""
+        set(value) = sp.edit().putString(KEY.MUSIC_LAST_PLAYLIST_ID.name, value).apply()
+
     /** ==================== 节目单 ==================== */
     /** 启用节目单 */
     var epgEnable: Boolean
         get() = sp.getBoolean(KEY.EPG_ENABLE.name, true)
         set(value) = sp.edit().putBoolean(KEY.EPG_ENABLE.name, value).apply()
 
-    /** 节目单 xml url */
+    /** 节目单 xml url（用户显式设置 > 远程配置 > 内置常量）；空字符串视作未设置 */
     var epgXmlUrl: String
-        get() = (sp.getString(KEY.EPG_XML_URL.name, "") ?: "").ifBlank { Constants.EPG_XML_URL }
+        get() = (sp.getString(KEY.EPG_XML_URL.name, "") ?: "").ifBlank {
+            remoteOverrides.epgXmlUrl ?: Constants.EPG_XML_URL
+        }
         set(value) = sp.edit().putString(KEY.EPG_XML_URL.name, value).apply()
 
     /** 节目单刷新时间阈值（小时） */

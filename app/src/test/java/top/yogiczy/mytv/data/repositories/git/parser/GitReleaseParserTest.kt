@@ -2,13 +2,15 @@ package top.yogiczy.mytv.data.repositories.git.parser
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Gitee/GitHub release 解析单元测试。
+ * Gitee release 解析单元测试。
  *
  * 覆盖正常解析、v 前缀、空 assets、缺失字段与 null 字段等边界,
- * 防止发布无附件/非语义化 tag 时检查更新崩溃。
+ * 防止发布无附件/非语义化 tag 时检查更新崩溃；另外守护"仅 Gitee 渠道"约束。
  */
 class GiteeGitReleaseParserTest {
 
@@ -63,29 +65,12 @@ class GiteeGitReleaseParserTest {
         assertEquals("", release.downloadUrl)
         assertEquals("", release.description)
     }
-}
-
-class GithubGitReleaseParserTest {
-
-    private val parser = GithubGitReleaseParser()
 
     @Test
-    fun `parse prepends proxy to download url`() = runBlocking {
-        val json = """
-            {
-                "tag_name": "v1.4.4",
-                "assets": [
-                    { "browser_download_url": "https://github.com/x/releases/download/v1.4.4/app.apk" }
-                ]
-            }
-        """.trimIndent()
-
-        val release = parser.parse(json)
-
-        assertEquals("1.4.4", release.version)
-        assertEquals(
-            "https://mirror.ghproxy.com/https://github.com/x/releases/download/v1.4.4/app.apk",
-            release.downloadUrl,
-        )
+    fun `only gitee parser is registered`() {
+        // 更新渠道仅 Gitee：防止 GitHub 代理依赖被重新引入
+        assertEquals(1, GitReleaseParser.instances.size)
+        assertTrue(GitReleaseParser.instances.first().isSupport("https://gitee.com/api/v5/repos/..."))
+        assertFalse(GitReleaseParser.instances.first().isSupport("https://api.github.com/repos/..."))
     }
 }
