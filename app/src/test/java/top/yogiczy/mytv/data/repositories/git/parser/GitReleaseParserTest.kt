@@ -41,6 +41,42 @@ class GiteeGitReleaseParserTest {
     }
 
     @Test
+    fun `parse prefers apk asset regardless of upload order`() = runBlocking {
+        val json = """
+            {
+                "tag_name": "v2.1.1",
+                "assets": [
+                    { "browser_download_url": "https://gitee.com/x/releases/download/v2.1.1/Source.zip" },
+                    { "browser_download_url": "https://gitee.com/x/releases/download/v2.1.1/readme.md" },
+                    { "browser_download_url": "https://gitee.com/x/releases/download/v2.1.1/mytv.apk?x=1" }
+                ]
+            }
+        """.trimIndent()
+
+        assertEquals(
+            "https://gitee.com/x/releases/download/v2.1.1/mytv.apk?x=1",
+            parser.parse(json).downloadUrl,
+        )
+    }
+
+    @Test
+    fun `parse falls back to first asset when no apk present`() = runBlocking {
+        val json = """
+            {
+                "tag_name": "v2.1.1",
+                "assets": [
+                    { "browser_download_url": "https://gitee.com/x/releases/download/v2.1.1/Source.zip" }
+                ]
+            }
+        """.trimIndent()
+
+        assertEquals(
+            "https://gitee.com/x/releases/download/v2.1.1/Source.zip",
+            parser.parse(json).downloadUrl,
+        )
+    }
+
+    @Test
     fun `parse tolerates empty assets`() = runBlocking {
         val release = parser.parse("""{"tag_name": "v1.4.4", "assets": []}""")
 

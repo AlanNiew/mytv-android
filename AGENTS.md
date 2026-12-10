@@ -62,7 +62,8 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
 - `data/entities` — models (Iptv, Epg, MusicPlaylist, MusicTrack, …).
 - `data/repositories` — `iptv/` (+`iptv/parser`: M3U/TVBox/Default), `epg/` (+`epg/fetcher`, pure-Kotlin
   `EpgXmlParser`/`EpgTimeParser`), `git/` (+`git/parser`: Gitee only — update channel is Gitee, GitHub
-  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (live-source admin proxy at
+  proxy `mirror.ghproxy.com` was removed as unreachable; `GiteeGitReleaseParser` prefers the `.apk`
+  asset over upload order, so keep tests when changing), `music/` (live-source admin proxy at
   `http://106.15.25.251:15002/api/music/*`: `GET /playlists`, `GET /playlist`, `GET /search`,
   `GET /play`, `GET /lyrics`; per-endpoint bodies, no unified `code` envelope),
   `config/` (`RemoteConfigRepository` + `RemoteConfig`: fetches Gitee-hosted JSON), `FileCacheRepository`.
