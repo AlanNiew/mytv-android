@@ -38,21 +38,14 @@ object Constants {
     const val EPG_XML_URL = "http://106.15.25.251:15002/api/live.xml.gz"
 
     /**
-     * 音乐API地址（GeWhale 网易云接口服务，直连无 /api 前缀）。
-     * 上游没有歌单列表端点，默认歌单由 [MUSIC_DEFAULT_PLAYLIST_IDS] 提供。
+     * 音乐 API 地址（live-source 后台代理，歌单列表由后台管理页维护）。
      */
-    const val MUSIC_API_URL = "http://106.15.25.251:18085"
+    const val MUSIC_API_URL = "http://106.15.25.251:15002"
 
     /**
      * 音乐默认音质：standard/exhigh/lossless/hires
      */
     const val MUSIC_PLAY_LEVEL = "exhigh"
-
-    /**
-     * 默认歌单 ID（网易云官方榜单，实测可直接按 id 拉取详情）。
-     * 可通过 Gitee 远程配置的 musicPlaylistIds 覆盖。
-     */
-    val MUSIC_DEFAULT_PLAYLIST_IDS = listOf("3778678", "3779629", "19723756", "2884035")
 
     /**
      * 节目单刷新时间阈值（小时）

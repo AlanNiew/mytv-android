@@ -30,7 +30,6 @@ class MyTVApplication : Application() {
             val config = remoteConfigRepository.fetch(Constants.REMOTE_CONFIG_URL) ?: return@launch
             SP.applyRemoteConfig(
                 musicApiUrl = config.musicApiUrl,
-                musicPlaylistIds = config.musicPlaylistIds,
                 iptvSourceUrl = config.iptvSourceUrl,
                 epgXmlUrl = config.epgXmlUrl,
             )

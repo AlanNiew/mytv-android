@@ -30,13 +30,11 @@ object SP {
     /** 由启动流程调用：把 Gitee 远程配置的覆盖值注入内存（不持久化） */
     fun applyRemoteConfig(
         musicApiUrl: String?,
-        musicPlaylistIds: List<String>?,
         iptvSourceUrl: String?,
         epgXmlUrl: String?,
     ) {
         remoteOverrides = RemoteOverrides(
             musicApiUrl = musicApiUrl?.takeIf { it.isNotBlank() },
-            musicPlaylistIds = musicPlaylistIds?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() },
             iptvSourceUrl = iptvSourceUrl?.takeIf { it.isNotBlank() },
             epgXmlUrl = epgXmlUrl?.takeIf { it.isNotBlank() },
         )
@@ -44,7 +42,6 @@ object SP {
 
     private data class RemoteOverrides(
         val musicApiUrl: String? = null,
-        val musicPlaylistIds: List<String>? = null,
         val iptvSourceUrl: String? = null,
         val epgXmlUrl: String? = null,
     )
@@ -290,13 +287,6 @@ object SP {
             remoteOverrides.musicApiUrl ?: Constants.MUSIC_API_URL
         }
         set(value) = sp.edit().putString(KEY.MUSIC_API_URL.name, value).apply()
-
-    /**
-     * 歌单 ID 列表（上游无歌单列表端点）：远程配置 > 内置网易云榜单 ID。
-     * 歌单本身可在 Gitee 的 mytv-config.json 中随时增删调整。
-     */
-    val musicPlaylistIds: List<String>
-        get() = remoteOverrides.musicPlaylistIds ?: Constants.MUSIC_DEFAULT_PLAYLIST_IDS
 
     /** 音乐播放音质 */
     var musicPlayLevel: String

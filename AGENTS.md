@@ -62,9 +62,9 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
 - `data/entities` — models (Iptv, Epg, MusicPlaylist, MusicTrack, …).
 - `data/repositories` — `iptv/` (+`iptv/parser`: M3U/TVBox/Default), `epg/` (+`epg/fetcher`, pure-Kotlin
   `EpgXmlParser`/`EpgTimeParser`), `git/` (+`git/parser`: Gitee only — update channel is Gitee, GitHub
-  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (GeWhale NetEase API proxy at
-  `http://106.15.25.251:18085`, **no /api prefix**: `POST /playlist`, `GET /search`, `GET /player`,
-  `GET /lyrics`; unified `{code,message,data}` envelope),
+  proxy `mirror.ghproxy.com` was removed as unreachable), `music/` (live-source admin proxy at
+  `http://106.15.25.251:15002/api/music/*`: `GET /playlists`, `GET /playlist`, `GET /search`,
+  `GET /play`, `GET /lyrics`; per-endpoint bodies, no unified `code` envelope),
   `config/` (`RemoteConfigRepository` + `RemoteConfig`: fetches Gitee-hosted JSON), `FileCacheRepository`.
   `data/utils/Constants.kt` — default source URLs/constants.
 - `ui/screens/leanback/` — `main/`, `panel/`, `classicpanel/`, `quickpanel/`, `settings/`, `video/`,
@@ -85,28 +85,29 @@ device). There is **no ktlint plugin / `ktlintCheck` task** — rely on `.editor
   guards this invariant — if you touch wake mode/manifest, run that test.
 - **Music player:** separate audio-only ExoPlayer in `ui/screens/leanback/music/MusicPlayerState.kt`,
   owned by `MainContent` so playback survives closing the music screen. `MusicRepository.getPlayUrl`
-  hits `GET /player?id=&level=` per song (NetEase CDN links expire — never cache/reuse).
+  hits `GET /api/music/play?id=&level=` per song (NetEase CDN links expire — never cache/reuse).
   Auto-advance and skip-on-error across the playlist; `failSkipCount` guards against infinite skip
-  loops. The upstream has **no playlist-list endpoint**: the PLAYLISTS page is built from
-  `SP.musicPlaylistIds` (default chart ids in `Constants.MUSIC_DEFAULT_PLAYLIST_IDS`, overridable via
-  `mytv-config.json`), each id resolved via `POST /playlist`. Do not reintroduce an `/api/music/*`
-  prefix — this service is a direct upstream connection. `music_id` arrives as a JSON number, so
-  `MusicTrack.musicId` uses `FlexibleStringSerializer` (string/number tolerant) — do not replace it
-  with a plain `String`. `MusicPlaylist` accepts both `coverUrl` (list-style) and `coverImgUrl`
-  (detail-style); keep the computed `coverUrl` accessor when changing that entity.
+  loops. The playlist list is **backend-managed**: `GET /api/music/playlists` returns the user's
+  `/admin/music` table (order, enabled, names), so do NOT hardcode chart ids or reintroduce
+  `Constants.MUSIC_DEFAULT_PLAYLIST_IDS` / `SP.musicPlaylistIds` / `musicPlaylistIds` in the remote
+  config. `music_id` arrives as a JSON number, so `MusicTrack.musicId` uses
+  `FlexibleStringSerializer` (string/number tolerant) — do not replace it with a plain `String`.
+  `MusicPlaylist` accepts both `coverUrl` (list-style) and `coverImgUrl` (detail-style); keep the
+  computed `coverUrl` accessor when changing that entity.
   Lyrics: search/detail responses carry an empty `lyrics` field — `MusicRepository.getLyrics` must
-  call `GET /lyrics?id=` separately; `LrcParser` (pure Kotlin) parses standard `[mm:ss.xx]`
-  LRC. `MusicPlayerState` re-fetches per song and `MusicLyricsView` scrolls a 5-line window with D-Pad
-  focus left on the outer box (up/down still switch tracks).
+  call `GET /api/music/lyrics?id=` separately; `LrcParser` (pure Kotlin) parses standard
+  `[mm:ss.xx]` LRC. `MusicPlayerState` re-fetches per song and `MusicLyricsView` scrolls a 5-line
+  window with D-Pad focus left on the outer box (up/down still switch tracks).
   Pause/seek must keep position and lyric highlight current (`updatePosition()`); position polling
   is cancelled on pause. Video resume is guarded by `shouldResumePlayProvider` so returning to the
   app never produces two audio sources.
 - **Dynamic source URLs:** defaults are overridable by a Gitee-hosted JSON file
   (`Constants.REMOTE_CONFIG_URL`, template `mytv-config.json` at repo root). Current built-in defaults:
-  hntv-api (IPTV/EPG) on `http://106.15.25.251:15002`, GeWhale music API on
-  `http://106.15.25.251:18085`. Keep the Gitee template in sync with `Constants` — a stale remote file
-  silently overrides the built-in addresses on every app start. `musicPlaylistIds` is a remote list
-  (not a URL), merged into `SP.musicPlaylistIds` by `applyRemoteConfig`.
+  live-source (IPTV/EPG/music) on `http://106.15.25.251:15002`; music endpoints use `/api/music/*`.
+  Port `18085` (direct netMusic) has no public entry and must not be used. Keep the Gitee template in
+  sync with `Constants` — a stale remote file silently overrides the built-in addresses on every app
+  start. Playlist IDs are NOT part of this file: they live in the backend `/admin/music` table and
+  are fetched via `GET /api/music/playlists`.
   `MyTVApplication.onCreate`
   fetches it in a background `appScope` coroutine and calls `SP.applyRemoteConfig(...)`; failures fall
   back to `Constants` silently. Resolution priority in `ui/utils/SP.kt`: non-blank user-set value (remote
