@@ -24,3 +24,5 @@ key.properties
 **/build/
 /.kotlin/
 /.zcode/
+# 本地构建产物（发布用 APK），不要提交到仓库
+/*.apk
