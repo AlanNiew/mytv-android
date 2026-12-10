@@ -28,7 +28,11 @@ import top.yogiczy.mytv.utils.Logger
 class MusicRepository {
     private val log = Logger.create(javaClass.simpleName)
 
-    private val json = Json { ignoreUnknownKeys = true }
+    // 后台自建歌单的 description/creator/cover 等字段可能是 null，统一回落到实体默认值
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     /** 从后台拉取用户维护的歌单列表（顺序即后台排序） */
     suspend fun getPlaylists(apiUrl: String): List<MusicPlaylist> {

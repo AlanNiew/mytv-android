@@ -14,7 +14,10 @@ import top.yogiczy.mytv.data.entities.MusicTrack
  * - music_id 既可能是数字也可能是字符串
  */
 class MusicRepositorySerializationTest {
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+    }
 
     @Serializable
     private data class PlaylistsStub(val playlists: List<MusicPlaylist> = emptyList())
@@ -40,8 +43,8 @@ class MusicRepositorySerializationTest {
             {"playlists":[
               {"id":"19723756","name":"飙升榜","coverUrl":"http://c1.jpg",
                "creator":"网易云音乐","description":"每日更新","trackCount":100},
-              {"id":"7886271216","name":"百听不厌","coverUrl":"http://c2.jpg",
-               "creator":"AlanNiew","description":"","trackCount":98}
+              {"id":"7886271216","name":"百听不厌","coverUrl":null,
+               "creator":null,"description":null,"trackCount":98}
             ]}
         """.trimIndent()
 
@@ -53,6 +56,10 @@ class MusicRepositorySerializationTest {
         assertEquals("网易云音乐", playlists[0].creator)
         assertEquals("百听不厌", playlists[1].name)
         assertEquals(98, playlists[1].trackCount)
+        // 后台自建歌单这些字段可能为 null，应回落到实体默认值而不是抛解码异常
+        assertEquals("", playlists[1].coverUrl)
+        assertEquals("", playlists[1].creator)
+        assertEquals("", playlists[1].description)
     }
 
     @Test
