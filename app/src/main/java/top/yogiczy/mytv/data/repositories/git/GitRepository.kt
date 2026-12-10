@@ -24,7 +24,8 @@ class GitRepository : Loggable() {
                 return@withContext parser.parse(response.body!!.string())
             }
         } catch (ex: Exception) {
-            log.e("获取最新发行版失败", ex)
+            // 把具体原因写进日志 message，便于在设置页「日志」直接看到是网络、TLS 还是 HTTP 码问题
+            log.e("获取最新发行版失败: ${ex.message}", ex)
             throw Exception("获取最新发行版失败，请检查网络连接", ex)
         }
     }
